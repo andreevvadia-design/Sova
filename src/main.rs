@@ -141,6 +141,22 @@ fn close_tab(tabs: &mut Vec<Tab>, idx: usize, active: usize, seq: &mut usize) ->
         active
     }
 }
+fn startup_url(s: String) -> Option<String> {
+    if http(&s) {
+        return Some(s);
+    }
+    let path = std::path::Path::new(&s);
+    if path.is_absolute()
+        && path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|ext| matches!(ext.to_ascii_lowercase().as_str(), "html" | "htm"))
+        && path.is_file()
+    {
+        return Url::from_file_path(path).ok().map(Into::into);
+    }
+    None
+}
 fn main() {
     let root = std::path::PathBuf::from(env::var_os("LOCALAPPDATA").unwrap()).join("Sova");
     let ext = root.join("Extensions");
@@ -351,7 +367,8 @@ Msg::Hit=>{
                             }
                             return;
                         }
-                        "min" => {
+                        "defaultBrowser"=>{let _=Command::new("explorer.exe").arg("ms-settings:defaultapps").spawn();return;}
+"min" => {
                             win.set_minimized(true);
                             return;
                         }
@@ -395,7 +412,7 @@ Msg::Hit=>{
                                     let _ = proxy.send_event(Msg::Ui(format!("go {q}")));
                                 }
                             } else {
-                                navigate = env::args().nth(1).filter(|s| http(s));
+                                navigate = env::args().nth(1).and_then(startup_url);
                             }
                         }
                         "new" => {
@@ -489,12 +506,12 @@ Msg::Hit=>{
                 let id = tab.id;
                 let (a, b, c) = (proxy.clone(), proxy.clone(), proxy.clone());
 
- let outside=proxy.clone();
+ let local=url.starts_with("file:").then(||url.clone());let outside=proxy.clone();
  let mut builder = WebViewBuilder::new_with_web_context(&mut profile)
  .with_ipc_handler(move|req|{if req.body()=="sova-close-overlay"{let _=outside.send_event(Msg::Ui("outside".into()));}})
  .with_initialization_script(include_str!("outside.js"))
                     .with_browser_extensions_enabled(true)
-                    .with_navigation_handler(|s|http(&s)||s=="about:blank")
+                    .with_navigation_handler(move|s|http(&s)||s=="about:blank"||local.as_ref()==Some(&s))
                     .with_document_title_changed_handler(move |s| {
                         let _ = a.send_event(Msg::Title(id, s));
                     })
