@@ -1,0 +1,41 @@
+<style>
+#prefs{padding:0;max-width:calc(100vw - 28px);width:425px;max-height:calc(100vh - 36px);margin:auto 18px auto auto;background:#202126;border-radius:20px;scrollbar-width:thin;scrollbar-color:#494950 transparent}
+#prefs[open]{animation:slideIn .24s var(--ease)}
+@keyframes slideIn{from{opacity:0;transform:translateX(22px)}}
+#prefs .row{padding:15px 20px;background:#202126;position:sticky;top:0;border-bottom:1px solid #ffffff0d;z-index:1}
+#prefs h2{font-size:19px}#prefs h3{color:var(--accent);font-size:12px;font-weight:600;margin:19px 22px 7px}
+#prefs label,.pref-line{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:43px;margin:0 12px;padding:8px 10px;border-radius:10px;cursor:pointer}
+#prefs label:hover{background:#ffffff06}
+#prefs small{display:block;color:#aaacb7;font-size:12px;margin-top:3px;line-height:1.4}
+#prefs input{appearance:none;flex:none;width:36px;height:21px;margin:0;cursor:pointer;background:#4b4d55;border-radius:16px;padding:3px;transition:background .18s}
+#prefs input:before{content:'';display:block;width:15px;height:15px;border-radius:50%;background:white;transition:transform .2s var(--ease)}
+#prefs input:checked{background:var(--accent)}#prefs input:checked:before{transform:translateX(15px);background:#24252c}
+#prefs input:focus-visible{outline:2px solid white;outline-offset:3px}
+#prefs .bottom{padding:12px 20px;display:flex;align-items:center;justify-content:space-between;margin-top:16px;border-top:1px solid #ffffff0d}
+#prefs .bottom button{font-size:13px}#prefs .bottom small{margin:0}
+#palette{display:flex;gap:5px}#palette button{background:var(--swatch);border-radius:50%;height:22px;width:22px;min-width:22px;padding:0;margin:3px}
+#palette [aria-pressed=true]{box-shadow:0 0 0 2px #202126,0 0 0 4px var(--swatch)}
+#search button,#search button:hover{background:var(--accent)}#search button:hover{filter:brightness(1.1)}
+#shield.enabled{color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent)}
+#search:focus-within,form:focus-within{border-color:color-mix(in srgb,var(--accent) 55%,transparent)}
+.noMotion *{animation:none!important;transition:none!important}
+.noTiles section,.noStatus footer,.noOwl canvas{display:none}
+.noOwl #mascot{background:var(--owl) center/90% no-repeat!important}
+</style>
+<dialog id="prefs" aria-labelledby="settingsTitle">
+<div class="row"><h2 id="settingsTitle">Настройки</h2><button title="Закрыть" data-i="x" onclick="get('prefs').close()"></button></div>
+<h3>Оформление</h3>
+<div class="pref-line">Цвет акцента<div id="palette"></div></div>
+<label>Анимации интерфейса<input type="checkbox" id="motion"></label>
+<label><span>3D-сова<small>Следит за курсором после наведения</small></span><input type="checkbox" id="owl3d"></label>
+<h3>Главная и поиск</h3>
+<label><span>Оформление поиска Sova<small>Логотип совы, компактные карточки и выбранный цвет</small></span><input type="checkbox" id="searchStyle"></label>
+<label>Быстрые ссылки<input type="checkbox" id="tiles"></label>
+<label>Статус блокировки внизу<input type="checkbox" id="statusLine"></label>
+<label><span>Поиск в новой вкладке<small>Сохранять открытый сайт при поиске</small></span><input type="checkbox" id="newSearch"></label>
+<h3>Работа браузера</h3>
+<label><span>Экономия памяти<small>Снижать расход памяти фоновых вкладок</small></span><input type="checkbox" id="eco"></label>
+<label><span>Блокировать рекламу<small>При изменении текущий сайт обновится</small></span><input type="checkbox" id="block"></label>
+<div class="bottom"><small id="saved" role="status">Сохраняется автоматически</small><button id="resetPrefs">Сбросить</button></div>
+</dialog>
+

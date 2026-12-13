@@ -1,0 +1,9 @@
+/.tools/
+/target/
+/Desktop/
+*.exe
+*.dll
+*.zip
+*.log
+.env
+.env.*

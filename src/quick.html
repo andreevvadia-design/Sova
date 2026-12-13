@@ -1,0 +1,48 @@
+<!doctype html><html lang="ru"><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:;style-src 'unsafe-inline';script-src 'unsafe-inline'">
+<style>
+*{box-sizing:border-box}
+body{margin:0;height:100vh;display:flex;flex-direction:column;color:#f6f6fc;background:#222329;border:1px solid #414249;font:13px 'Segoe UI';user-select:none}
+header,section,button{display:flex;align-items:center}
+header{padding:8px 10px 6px 17px;font-size:16px;font-weight:600;justify-content:space-between}
+button{color:inherit;border:none;background:none;font:inherit;cursor:pointer;padding:0 8px;gap:12px;border-radius:8px;height:32px;justify-content:center}
+button:hover{background:#ffffff10}button:disabled{opacity:.55;cursor:default}
+svg,img{width:18px;height:18px;flex:none}svg{fill:none;stroke:currentColor;stroke-width:1.65;stroke-linejoin:round;stroke-linecap:round}
+main{flex:1;overflow:auto;scrollbar-width:thin;scrollbar-color:#60616d transparent;padding:0 8px 6px}
+section{height:44px;gap:1px}section:hover{background:#ffffff07;border-radius:9px}
+.launch{flex:1;min-width:0;justify-content:flex-start;height:40px}
+.launch span{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+b{color:var(--accent);width:18px;text-align:center}
+.pin{color:#a7a9b5}.pin[aria-pressed=true]{color:var(--accent)}.pin[aria-pressed=true] svg{fill:currentColor}
+footer{padding:5px 8px;border-top:1px solid #ffffff14}
+footer button{width:100%;justify-content:flex-start;height:36px}
+p{margin:10px;color:#b8b7c8}
+</style>
+<header>Расширения<button title="Закрыть" onclick="send('dismiss')"><svg viewBox="0 0 24 24"><path d="M6 6L18 18M18 6L6 18"/></svg></button></header>
+<main></main>
+<footer><button onclick="send('manage')"><svg viewBox="0 0 24 24"><path d="M3 7H21M3 17H21M8 4V10M16 14V20"/></svg>Управление расширениями</button>
+<button onclick="send('add')"><svg viewBox="0 0 24 24"><path d="M4 12H20M12 4V20"/></svg>Добавить расширение</button></footer>
+<script>
+const send=s=>window.ipc.postMessage(s),main=document.querySelector('main');
+function draw(data){
+ const y=main.scrollTop;
+ document.documentElement.style.setProperty('--accent',data.accent);
+ main.replaceChildren();
+ if(!data.items.length){let p=document.createElement('p');p.textContent='Расширения пока не установлены';main.append(p)}
+ for(let item of data.items){
+ const row=document.createElement('section');main.append(row);
+ function button(label,cls,cmd,path){
+ const b=document.createElement('button');b.title=label;b.setAttribute('aria-label',label);b.className=cls;b.onclick=()=>send(cmd+' '+item.folder);
+ if(path)b.innerHTML='<svg viewBox="0 0 24 24"><path d="'+path+'"/></svg>';row.append(b);return b
+ }
+ const launch=button(item.name,'launch',item.launch&&item.enabled?'launch':'manage');
+ let logo=document.createElement(item.icon?'img':'b');if(item.icon)logo.src=item.icon;else logo.textContent=item.name[0];
+ const txt=document.createElement('span');txt.textContent=item.name+(item.enabled===false?' · выкл.':'');launch.append(logo,txt);
+ let pin=button(item.pinned?'Открепить':'Закрепить','pin','pin','M7 3H17L15 5V10L19 14V15H5V14L9 10V5ZM12 15V21');
+ pin.setAttribute('aria-pressed',item.pinned);pin.disabled=!item.launch||!item.enabled;
+ button('Управление · '+item.name,'more','manage','M12 5h.1v.1h-.1zM12 12h.1v.1h-.1zM12 19h.1v.1h-.1z').style.fontSize='20px'
+ }
+ main.scrollTop=y
+}
+send('ready')
+</script></html>
