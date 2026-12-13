@@ -1,6 +1,7 @@
 #![windows_subsystem = "windows"]
 mod appearance;
 mod downloads;
+mod fullscreen;
 mod memory;
 use std::time::{Duration, Instant};
 mod manager;
@@ -100,6 +101,7 @@ fn address(input: &str, adult: bool) -> String {
     u.into()
 }
 enum Msg {
+    ToggleFullscreen,
     Tick,
     Transfer,
     DownloadError,
@@ -226,6 +228,8 @@ fn main() {
         .unwrap();
     let proxy = event_loop.create_proxy();
 
+    let mut full = false;
+    let _ = fullscreen::bind(&ui, proxy.clone());
     let _ = ui.set_memory_usage_level(MemoryUsageLevel::Low);
     let manager = manager::Manager::new(ext.clone(), proxy.clone());
     let mut host: Option<WebView> = None;
@@ -260,7 +264,7 @@ fn main() {
         let old_id=tabs[active].id;let mut navigate = None;
         let mut layout = false;
         if matches!(&event,Event::UserEvent(Msg::Ui(_)|Msg::Open(_))){pending_launch=None;}
- let dismiss=matches!(&event,Event::UserEvent(Msg::Open(_)))||matches!(&event,Event::UserEvent(Msg::Ui(s)) if !s.starts_with("quick ")&&!s.starts_with("flyout "));
+ let dismiss=matches!(&event,Event::UserEvent(Msg::Open(_)|Msg::ToggleFullscreen))||matches!(&event,Event::UserEvent(Msg::Ui(s)) if !s.starts_with("quick ")&&!s.starts_with("flyout "));
  if dismiss&&fly.take().is_some(){let _=ui.evaluate_script("markTools('')");}
  if matches!(&event,Event::UserEvent(Msg::Ui(s)) if s=="outside"){return;}
 match event {
@@ -276,6 +280,14 @@ match event {
                 ..
             } => layout = true,
             Event::UserEvent(msg) => match msg {
+ Msg::ToggleFullscreen=>{
+ pending_launch=None;
+ full=!full;
+ win.set_fullscreen(full.then_some(tao::window::Fullscreen::Borderless(None)));
+ let _=ui.evaluate_script(&format!("document.body.classList.toggle('fullscreen',{full})"));
+ if let Some(view)=tabs[active].view.as_ref().filter(|_|!modal){let _=view.focus();}else{let _=ui.focus();}
+ layout=true;
+ }
  Msg::Transfer|Msg::Tick=>{
  if downloads.running(){
  downloads.update(&ui,false);
@@ -472,7 +484,7 @@ Msg::Hit=>{
                         }
                         "ready" => {
                             let _ = ui.evaluate_script(&format!("configure({prefs})"));
-                            downloads.update(&ui,true);panel::update(&ui,None,&manager,&pins,&prefs["color"]);win.set_visible(true);if env::args().nth(1).as_deref()==Some("--extensions"){let _=ui.evaluate_script("openExtensions()");}
+                            downloads.update(&ui,true);panel::update(&ui,None,&manager,&pins,&prefs["color"]);win.set_visible(true);let _=ui.focus();if env::args().nth(1).as_deref()==Some("--extensions"){let _=ui.evaluate_script("openExtensions()");}
                             layout = true;
                             if env::args().nth(1).as_deref() == Some("--settings") {
                                 let _ = ui.evaluate_script("get('settings').click()");
@@ -625,6 +637,7 @@ Msg::Hit=>{
  Ok(())
  })),&mut token);
  }
+                let _=fullscreen::bind(&v,proxy.clone());
                 if downloads.attach(&v,id,proxy.clone()).is_err(){let _=proxy.send_event(Msg::DownloadError);} tabs[active].view = Some(v);
             }
             let tab = &mut tabs[active];
@@ -651,10 +664,7 @@ Msg::Hit=>{
                         MemoryUsageLevel::Low
                     });
                     if i == active {
-                        let pad = if win.is_maximized() { 0. } else { 4. };
-                        let mut area = rect(w - 2. * pad, h - pad, 94.);
-                        area.position = LogicalPosition::new(pad, 94.).into();
-                        let _ = v.set_bounds(area);
+                        let _ = v.set_bounds(fullscreen::site_bounds(w,h,win.is_maximized(),full));
                     }
                 }
             }

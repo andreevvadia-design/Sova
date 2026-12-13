@@ -101,7 +101,7 @@ FunctionEnd
  ${NSD_CreateBitmap} 0 0 40% 100% ""
  Pop $0
  ${NSD_SetStretchedImage} $0 "$PLUGINSDIR\sova-wizard.bmp" $Graphic
- !insertmacro TextBlock 11% 8% BCB1FF $LabelFont "SOVA   /   0.1.6"
+ !insertmacro TextBlock 11% 8% BCB1FF $LabelFont "SOVA   /   0.1.7"
  !insertmacro TextBlock 20% 14% F6F5FC $HeadFont "${title}"
  !insertmacro TextBlock 36% 17% DAD9E4 $BodyFont "${body}"
  !insertmacro TextBlock 54% 18% ABA9BA $BodyFont "${note}"

@@ -105,6 +105,7 @@ impl Panel {
     ) -> wry::Result<Self> {
         let files = key == ":";
         let quick = key == "*" || files;
+        let proxy_for_fullscreen = proxy.clone();
         let ipc = proxy.clone();
         let link = proxy.clone();
         let mut builder = WebViewBuilder::new()
@@ -170,6 +171,7 @@ impl Panel {
                 &mut token,
             );
         }
+        let _ = fullscreen::bind(&view, proxy_for_fullscreen);
         let _ = view.focus();
         let panel = Self {
             view,
