@@ -46,7 +46,12 @@ Function HideChrome
 FunctionEnd
 
 Function ProgressTheme
+ ; A custom final page does not enable the MUI finish-page transition.
+ SetAutoClose true
  Call HideChrome
+ ; Keep the standard navigation available if copying fails.
+ ShowWindow $mui.Button.Next 5
+ ShowWindow $mui.Button.Cancel 5
  ShowWindow $mui.Header.Background 5
  ShowWindow $mui.Header.Text 5
  ShowWindow $mui.Header.SubText 5
@@ -62,7 +67,11 @@ FunctionEnd
 Function NextStep
  Pop $0
  ${If} $DonePage == 1
+ ClearErrors
  Exec '"$INSTDIR\sova.exe"'
+ ${If} ${Errors}
+ MessageBox MB_ICONEXCLAMATION "Не удалось запустить Sova. Откройте браузер с рабочего стола."
+ ${EndIf}
  ${EndIf}
  SendMessage $HWNDPARENT 0x408 1 0
 FunctionEnd
@@ -133,6 +142,10 @@ Function Welcome
  !insertmacro SovaPage "Установка Sova" "Перед обновлением закройте все окна Sova. Ваш профиль сохранится." "Если WebView2 не установлен, для его загрузки понадобится интернет." "Установить" "Отмена"
 FunctionEnd
 Function Finish
+ EnableWindow $mui.Button.Cancel 1
+ System::Call 'user32::GetSystemMenu(p $HWNDPARENT,i 0)p.r0'
+ System::Call 'user32::EnableMenuItem(p r0,i 0xF060,i 0)'
+ System::Call 'user32::DrawMenuBar(p $HWNDPARENT)'
  StrCpy $DonePage 1
  !insertmacro SovaPage "Всё готово" "Браузер установлен. Ярлык Sova уже на рабочем столе." "Настройки, расширения и загрузки доступны справа от адресной строки." "Открыть Sova" "Закрыть"
 FunctionEnd
