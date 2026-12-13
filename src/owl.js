@@ -49,8 +49,19 @@ if(playing)for(let j=0;j<2;j++){g.uniform3f(dance,fade,beat,j*2-1);g.drawElement
 frame=playing||Math.abs(x-tx)+Math.abs(y-ty)>.0008?requestAnimationFrame(paint):0}
 canvas.parentNode.dance=()=>{start=performance.now();if(!frame)frame=requestAnimationFrame(paint)};paint(0);canvas.style.opacity=1;canvas.parentNode.style.background='none';
 function aim(a,b){tx=a;ty=b;if(!frame)frame=requestAnimationFrame(paint)}
-document.addEventListener('pointermove',e=>{if(!document.body.matches('.site')&&!matchMedia('(prefers-reduced-motion: reduce)').matches)aim((e.clientX/innerWidth-.5)*.48,(.43-e.clientY/innerHeight)*.36)});
-document.documentElement.onpointerleave=()=>aim(0,0)
+const track=e=>{if(!document.body.matches('.site')&&!matchMedia('(prefers-reduced-motion: reduce)').matches)aim((e.clientX/innerWidth-.5)*.48,(.43-e.clientY/innerHeight)*.36)};
+document.addEventListener('pointermove',track);
+document.documentElement.onpointerleave=()=>aim(0,0);
+canvas.parentNode.release3d=()=>{
+ const parent=canvas.parentNode;
+ if(frame)cancelAnimationFrame(frame);
+ document.removeEventListener('pointermove',track);
+ document.documentElement.onpointerleave=null;
+ parent.dance=null;parent.release3d=null;
+ g.getExtension('WEBGL_lose_context')?.loseContext();
+ const fresh=canvas.cloneNode(false);fresh.style.opacity=0;canvas.replaceWith(fresh);
+ parent.style.background='';loaded=false;
+}
 }
 
 

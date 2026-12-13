@@ -1,0 +1,30 @@
+<style>
+#downloadsButton{position:relative}
+#downloadsButton.busy{color:var(--accent);background:#ffffff09}
+#downloadsButton.unread:after{content:'';position:absolute;right:3px;top:4px;background:var(--accent);border-radius:50%;width:7px;height:7px}
+#downloads{display:none;overflow:auto;height:calc(100vh - 94px);scrollbar-color:#3d3e49 transparent}
+body.library #downloads{display:block}body.library main,body.library footer{display:none}
+#downloads article{margin:38px auto;width:min(810px,92vw);text-align:left;animation:none}
+#downloads h1{font-size:30px;margin:0;letter-spacing:-.9px}
+#downloads .row{gap:8px;flex-wrap:wrap}
+#downloads input{background:#212228;padding:12px 16px;border-radius:12px;border:1px solid #ffffff10;margin:22px 0 8px}
+#downloads input:focus{border-color:var(--accent)}
+#downloads small{display:block;color:#adaeba;line-height:1.7}
+#downloads .file{background:#212228;border:1px solid #ffffff0c;border-radius:16px;padding:16px;margin:12px 0;display:flex;align-items:center;gap:14px;user-select:text}
+.file .meta{flex:1;min-width:106px;overflow-wrap:anywhere}
+.file strong{font-weight:600;font-size:15px}
+.file progress{width:100%;accent-color:var(--accent);height:7px}
+.file .kind{background:#b9afff12;color:var(--accent);font-size:11px;font-weight:600;display:grid;place-items:center;width:45px;height:48px;border-radius:11px}
+#downloads button{font-size:13px;background:#ffffff08;padding:0 12px}
+#downloads button:hover{background:#ffffff18}
+#downloads .actions{display:flex;flex-wrap:wrap;gap:6px;max-width:42%;justify-content:end}
+#emptyFiles{text-align:center;line-height:1.75;color:#aaaab7;padding:55px 10px}
+#fileNotice{color:var(--accent);padding:8px 0}
+.tab.sleep span{opacity:.63}.tab.sleep span:before{content:'☾ ';color:var(--accent)}
+</style>
+<div id="downloads"><article>
+<div class="row"><h1>Загрузки</h1><div class="row"><button data-transfer="folder">Открыть папку</button><button data-transfer="clear" title="Файлы останутся на диске">Очистить список</button></div></div>
+<input type="search" id="findFile" placeholder="Поиск по имени файла или сайту" autocomplete="off">
+<small>Очистка списка не удаляет файлы с компьютера.</small>
+<div id="fileNotice" role="status"></div><div id="fileList"></div>
+</article></div>

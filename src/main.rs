@@ -1,5 +1,8 @@
 #![windows_subsystem = "windows"]
 mod appearance;
+mod downloads;
+mod memory;
+use std::time::{Duration, Instant};
 mod manager;
 mod panel;
 mod settings;
@@ -97,6 +100,10 @@ fn address(input: &str, adult: bool) -> String {
     u.into()
 }
 enum Msg {
+    Tick,
+    Transfer,
+    DownloadError,
+    Sleep(usize, Instant, String),
     Ui(String),
     Title(usize, String),
     Url(usize, String),
@@ -107,6 +114,8 @@ enum Msg {
     Package(Result<store::Package, String>),
 }
 struct Tab {
+    used: Instant,
+    check_after: Instant,
     id: usize,
     title: String,
     url: String,
@@ -116,6 +125,8 @@ impl Tab {
     fn new(id: usize) -> Self {
         Self {
             id,
+            used: Instant::now(),
+            check_after: Instant::now(),
             title: "Новая вкладка".into(),
             url: String::new(),
             view: None,
@@ -164,6 +175,8 @@ fn main() {
     let path = root.join("settings.json");
     let mut prefs = settings::load(&path);
     let mut modal = false;
+    let downloads = downloads::Downloads::new(root.join("downloads.json"));
+    let mut retired: Vec<Tab> = vec![];
     let mut pending: Option<store::Package> = None;
     let mut downloading = false;
     let separate = fs::read_dir(&ext)
@@ -186,10 +199,13 @@ fn main() {
         .build(&event_loop)
         .unwrap();
     let proxy = event_loop.create_proxy();
-    let ui = WebViewBuilder::new_with_web_context(&mut shell)
+    let eco_start = prefs["eco"] == true;
+    let ui = memory::engine(WebViewBuilder::new_with_web_context(&mut shell), eco_start)
         .with_browser_extensions_enabled(!separate)
         .with_html(
             include_str!("ui.html")
+                .replace("<!--DOWNLOADS-->", include_str!("downloads.html"))
+                .replace("/*DOWNLOADS*/", include_str!("downloads.js"))
                 .replace("/*TOOLS*/", include_str!("tools.js"))
                 .replace("<!--STORE-->", include_str!("store.html"))
                 .replace("/*STORE*/", include_str!("store.js"))
@@ -217,24 +233,34 @@ fn main() {
     let pins = root.join("pinned.json");
     let mut fly: Option<panel::Panel> = None;
     let mut generation = 0u64;
-    if separate {
-        let view = WebViewBuilder::new_with_web_context(&mut profile)
-            .with_visible(false)
-            .with_browser_extensions_enabled(true)
-            .build_as_child(&win);
-        if let Ok(v) = view {
-            attached = manager.attach(&v).is_ok();
-            host = Some(v);
-        }
+    let mut pending_launch: Option<(String, String)> = None;
+    if separate && prefs["eco"] != true {
+        host = manager.start_host(&mut profile, &win, eco_start);
+        attached = host.is_some();
     }
-
     let on = Rc::new(Cell::new(prefs["block"] == true));
     let (mut tabs, mut active, mut seq, mut hits) = (vec![Tab::new(0)], 0usize, 0usize, 0usize);
+    let timer = proxy.clone();
+    let polling = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let fast = polling.clone();
+    std::thread::spawn(move || loop {
+        std::thread::sleep(Duration::from_millis(
+            if fast.load(std::sync::atomic::Ordering::Relaxed) {
+                350
+            } else {
+                1800
+            },
+        ));
+        if timer.send_event(Msg::Tick).is_err() {
+            break;
+        }
+    });
     event_loop.run(move |event, _, flow| {
         *flow = ControlFlow::Wait;
-        let mut navigate = None;
+        let old_id=tabs[active].id;let mut navigate = None;
         let mut layout = false;
-        let dismiss=matches!(&event,Event::UserEvent(Msg::Open(_)))||matches!(&event,Event::UserEvent(Msg::Ui(s)) if !s.starts_with("quick ")&&!s.starts_with("flyout "));
+        if matches!(&event,Event::UserEvent(Msg::Ui(_)|Msg::Open(_))){pending_launch=None;}
+ let dismiss=matches!(&event,Event::UserEvent(Msg::Open(_)))||matches!(&event,Event::UserEvent(Msg::Ui(s)) if !s.starts_with("quick ")&&!s.starts_with("flyout "));
  if dismiss&&fly.take().is_some(){let _=ui.evaluate_script("markTools('')");}
  if matches!(&event,Event::UserEvent(Msg::Ui(s)) if s=="outside"){return;}
 match event {
@@ -250,12 +276,35 @@ match event {
                 ..
             } => layout = true,
             Event::UserEvent(msg) => match msg {
+ Msg::Transfer|Msg::Tick=>{
+ if downloads.running(){
+ downloads.update(&ui,false);
+ if let Some(p)=fly.as_ref().filter(|p|p.key==":"){downloads.preview(p,&prefs["color"]);}
+ }
+ polling.store(downloads.running(),std::sync::atomic::Ordering::Relaxed);
+ retired.retain(|t|downloads.busy(t.id));
+ if prefs["eco"]==true{memory::check(&mut tabs,active,&downloads,&proxy)}
+ return;
+ }
+ Msg::Sleep(id,used,url)=>{
+ if tabs[active].id==id||prefs["eco"]!=true||downloads.busy(id){return}
+ if let Some(t)=tabs.iter_mut().find(|t|t.id==id&&t.used==used&&t.url==url){t.view=None}
+ }
+ Msg::DownloadError=>{let _=ui.evaluate_script("downloadNotice('Не удалось выбрать путь для сохранения. Проверьте папку загрузок.')");let _=proxy.send_event(Msg::Ui("downloads".into()));return;}
+
                 Msg::Panel(g,s)=>{
  let Some(current)=fly.as_ref().filter(|f|f.generation==g)else{return};
  let (cmd,key)=s.split_once(' ').unwrap_or((&s,""));
  match cmd{
+ "ready" if current.key==":"=>downloads.preview(current,&prefs["color"]),
+ "allFiles" if current.key==":"=>{let _=proxy.send_event(Msg::Ui("downloads".into()));}
+ "fileAction" if current.key==":"=>{
+ let (action,id)=key.split_once(' ').unwrap_or((key,"0"));
+ downloads.command(action,id.parse().unwrap_or(0),&ui);
+ downloads.preview(current,&prefs["color"]);
+ }
  "ready"=>panel::update(&ui,fly.as_ref(),&manager,&pins,&prefs["color"]),
- "size"=>{if let Some((w,h))=key.split_once(' '){if let (Ok(w),Ok(h))=(w.parse::<u32>(),h.parse::<u32>()){let _=current.view.set_bounds(panel::bounds(&win,current.anchor,w as f64,h as f64));}}}
+ "size"=>{if let Some((w,h))=key.split_once(' '){if let (Ok(w),Ok(h))=(w.parse::<u32>(),h.parse::<u32>()){let _=current.view.set_bounds(panel::bounds(&win,current.anchor,w as f64,h as f64));current.round_downloads(&win);}}}
  "pin"=>{panel::toggle(&pins,key);panel::update(&ui,fly.as_ref(),&manager,&pins,&prefs["color"]);}
  "launch"|"manage"|"add"|"dismiss"=>{
 
@@ -267,7 +316,13 @@ match event {
  }
  return;
  }
- Msg::Manager(message)=>{panel::update(&ui,fly.as_ref(),&manager,&pins,&prefs["color"]); let _=ui.evaluate_script(&format!("showInstalled({},{})",manager.list(),json!(message)));return;}
+ Msg::Manager(message)=>{
+ if let Some((key,request))=&pending_launch{
+ if manager.resolved(key){
+ let _=proxy.send_event(Msg::Ui(request.clone()));pending_launch=None;
+ }
+ }
+ panel::update(&ui,fly.as_ref(),&manager,&pins,&prefs["color"]); let _=ui.evaluate_script(&format!("showInstalled({},{})",manager.list(),json!(message)));return;}
 Msg::Package(result)=>{
  downloading=false;
  match result{
@@ -283,12 +338,12 @@ Msg::Hit=>{
                     return;
                 }
                 Msg::Title(id, s) => {
-                    if let Some(t) = tabs.iter_mut().find(|t| t.id == id) {
+                    if let Some(t) = tabs.iter_mut().find(|t| t.id == id && t.view.is_some()) {
                         t.title = s
                     }
                 }
                 Msg::Url(id, s) => {
-                    if let Some(t) = tabs.iter_mut().find(|t| t.id == id) {
+                    if let Some(t) = tabs.iter_mut().find(|t| t.id == id && t.view.is_some()) {
                         if let Some(v) = &t.view {
                             appearance::apply(v, &s, &prefs);
                         }
@@ -305,6 +360,8 @@ Msg::Hit=>{
                     let (cmd, arg) = s.split_once(' ').unwrap_or((&s, ""));
                     let idx = arg.parse::<usize>().unwrap_or(active).min(tabs.len() - 1);
                     match cmd {
+"transfer"=>{let (action,id)=arg.split_once(' ').unwrap_or((arg,"0"));downloads.command(action,id.parse().unwrap_or(0),&ui);return;}
+"downloads"=>{if let Some(i)=tabs.iter().position(|t|t.url=="sova://downloads"){active=i;}else{seq+=1;let mut tab=Tab::new(seq);tab.title="Загрузки".into();tab.url="sova://downloads".into();tabs.push(tab);active=tabs.len()-1;}layout=true;downloads.update(&ui,true);}
 
 
 
@@ -315,6 +372,18 @@ Msg::Hit=>{
  fly=None;let _=ui.evaluate_script("markTools('')");return;
  }
  fly=None;generation+=1;
+ if key==":"{
+ fly=panel::Panel::new(&win,ui.environment(),proxy.clone(),generation,x as f64,key,"",0).ok();
+ let _=ui.evaluate_script(if fly.is_some(){"markTools(':')"}else{"markTools('');send('downloads')"});
+ return;
+ }
+ if separate && (!attached || (host.is_none()&&!tabs.iter().any(|t|t.view.is_some()))) {
+ host=manager.start_host(&mut profile,&win,eco_start);
+ attached=host.is_some();
+ }
+ if key!="*" && attached && !manager.resolved(key){
+ pending_launch=Some((key.to_owned(),s.clone()));return;
+ }
  let items=manager.list();
  let rows=items.as_array().unwrap();
  let url=rows.iter().find(|r|r["folder"]==key&&r["enabled"]==true).and_then(|r|r["launch"].as_str()).unwrap_or("");
@@ -328,9 +397,9 @@ Msg::Hit=>{
  return;
 }
 "listExt" if modal=>{
- if separate&&!attached{
- let view=WebViewBuilder::new_with_web_context(&mut profile).with_visible(false).with_browser_extensions_enabled(true).build_as_child(&win);
- if let Ok(v)=view{attached=manager.attach(&v).is_ok();host=Some(v);}
+ if separate&&(!attached||(host.is_none()&&!tabs.iter().any(|t|t.view.is_some()))){
+ host=manager.start_host(&mut profile,&win,eco_start);
+ attached=host.is_some();
  }
  let _=ui.evaluate_script(&format!("showInstalled({},'')",manager.list()));return;
 }
@@ -403,7 +472,7 @@ Msg::Hit=>{
                         }
                         "ready" => {
                             let _ = ui.evaluate_script(&format!("configure({prefs})"));
-                            panel::update(&ui,None,&manager,&pins,&prefs["color"]);win.set_visible(true);if env::args().nth(1).as_deref()==Some("--extensions"){let _=ui.evaluate_script("openExtensions()");}
+                            downloads.update(&ui,true);panel::update(&ui,None,&manager,&pins,&prefs["color"]);win.set_visible(true);if env::args().nth(1).as_deref()==Some("--extensions"){let _=ui.evaluate_script("openExtensions()");}
                             layout = true;
                             if env::args().nth(1).as_deref() == Some("--settings") {
                                 let _ = ui.evaluate_script("get('settings').click()");
@@ -426,7 +495,9 @@ Msg::Hit=>{
                             layout = true
                         }
                         "close" => {
-                            active = close_tab(&mut tabs, idx, active, &mut seq);
+                            if downloads.busy(tabs[idx].id){
+ let old=std::mem::replace(&mut tabs[idx],Tab::new(0));if let Some(v)=&old.view{let _=v.set_visible(false);}retired.push(old);
+ }active = close_tab(&mut tabs, idx, active, &mut seq);
                             layout = true
                         }
                         "go" | "go18" if !arg.trim().is_empty() => {
@@ -500,18 +571,26 @@ Msg::Hit=>{
             },
             _ => return,
         }
-        if let Some(url) = navigate {
+        if tabs[active].id!=old_id{
+ if let Some(t)=tabs.iter_mut().find(|t|t.id==old_id){t.used=Instant::now()}
+ tabs[active].used=Instant::now();
+ if navigate.is_none()&&tabs[active].view.is_none()&&http(&tabs[active].url){navigate=Some(tabs[active].url.clone());}
+ }
+ if let Some(url) = navigate {
+ if url=="sova://downloads"{let _=proxy.send_event(Msg::Ui("downloads".into()));return}
+ if tabs[active].url=="sova://downloads"{tabs[active].title="Загрузка…".into();}
+ tabs[active].used=Instant::now();
             let tab = &mut tabs[active];
             if tab.view.is_none() {
                 let id = tab.id;
                 let (a, b, c) = (proxy.clone(), proxy.clone(), proxy.clone());
 
  let local=url.starts_with("file:").then(||url.clone());let outside=proxy.clone();
- let mut builder = WebViewBuilder::new_with_web_context(&mut profile)
- .with_ipc_handler(move|req|{if req.body()=="sova-close-overlay"{let _=outside.send_event(Msg::Ui("outside".into()));}})
+ let mut builder = memory::engine(WebViewBuilder::new_with_web_context(&mut profile),eco_start)
+ .with_ipc_handler(move|req|{if req.body()=="sova-downloads"{let _=outside.send_event(Msg::Ui("downloads".into()));}else if req.body()=="sova-close-overlay"{let _=outside.send_event(Msg::Ui("outside".into()));}})
  .with_initialization_script(include_str!("outside.js"))
                     .with_browser_extensions_enabled(true)
-                    .with_navigation_handler(move|s|http(&s)||s=="about:blank"||local.as_ref()==Some(&s))
+                    .with_navigation_handler(move|s|http(&s)||s.starts_with("blob:")||s.starts_with("data:")||s=="about:blank"||local.as_ref()==Some(&s))
                     .with_document_title_changed_handler(move |s| {
                         let _ = a.send_event(Msg::Title(id, s));
                     })
@@ -533,7 +612,7 @@ Msg::Hit=>{
                 } else if let Some(h)=&host{builder=builder.with_environment(h.environment());
                 }
                 let v = builder.build_as_child(&win).unwrap();
-                if separate&&!attached{attached=manager.attach(&v).is_ok();}host=None;filter(&v, on.clone(), proxy.clone()).unwrap();
+                if separate&&(!attached||(host.is_none()&&!tabs.iter().any(|t|t.view.is_some()))){attached=manager.attach(&v).is_ok();}host=None;filter(&v, on.clone(), proxy.clone()).unwrap();
  // Store listings can change via history.pushState without loading a new document.
  let changed=proxy.clone();let mut token=0;
  unsafe{
@@ -546,7 +625,7 @@ Msg::Hit=>{
  Ok(())
  })),&mut token);
  }
-                tabs[active].view = Some(v);
+                if downloads.attach(&v,id,proxy.clone()).is_err(){let _=proxy.send_event(Msg::DownloadError);} tabs[active].view = Some(v);
             }
             let tab = &mut tabs[active];
             tab.url = url.clone();
@@ -560,13 +639,13 @@ Msg::Hit=>{
  if let Some(f)=&fly{
  if let Ok(bounds)=f.view.bounds(){
  let size=bounds.size.to_logical::<f64>(win.scale_factor());
- let _=f.view.set_bounds(panel::bounds(&win,f.anchor,size.width,size.height));
+ let _=f.view.set_bounds(panel::bounds(&win,f.anchor,size.width,size.height));f.round_downloads(&win);
  }
  }
             for (i, t) in tabs.iter().enumerate() {
                 if let Some(v) = &t.view {
                     let _ = v.set_visible(i == active && !modal);
-                    let _ = v.set_memory_usage_level(if i == active || prefs["eco"] == false {
+                    let _ = v.set_memory_usage_level(if prefs["eco"] == false {
                         MemoryUsageLevel::Normal
                     } else {
                         MemoryUsageLevel::Low
@@ -582,7 +661,7 @@ Msg::Hit=>{
         }
         let data = tabs
             .iter()
-            .map(|t| json!([appearance::title(&t.title, &t.url, &prefs), t.url, t.id]))
+            .map(|t| json!([appearance::title(&t.title, &t.url, &prefs), t.url, t.id,t.view.is_none()&&http(&t.url)]))
             .collect::<Vec<_>>();
         let _ = ui.evaluate_script(&format!(
             "render({},{active},{},{hits},{})",

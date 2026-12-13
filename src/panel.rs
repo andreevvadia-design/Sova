@@ -58,10 +58,41 @@ fn menu(manager: &manager::Manager, path: &Path, accent: &Value) -> Value {
     for row in items.as_array_mut().unwrap() {
         row["pinned"] = json!(keys.iter().any(|s| row["folder"] == *s));
     }
+    json!({"items":items,"accent":accent_color(accent)})
+}
+pub fn accent_color(accent: &Value) -> &'static str {
     let colors = ["#b9afff", "#80d7ff", "#80dfbe", "#ffb69a", "#f2a8d0"];
-    json!({"items":items,"accent":colors[accent.as_u64().unwrap_or(0).min(4) as usize]})
+    colors[accent.as_u64().unwrap_or(0).min(4) as usize]
 }
 impl Panel {
+    // Clip the child HWND too: the page underneath is a separate WebView.
+    pub fn round_downloads(&self, win: &Window) {
+        if self.key != ":" {
+            return;
+        }
+        use windows::Win32::{
+            Foundation::{HWND, RECT},
+            Graphics::Gdi::{CreateRoundRectRgn, DeleteObject, SetWindowRgn},
+            UI::WindowsAndMessaging::GetClientRect,
+        };
+        unsafe {
+            let mut hwnd = HWND::default();
+            let mut area = RECT::default();
+            if self.view.controller().ParentWindow(&mut hwnd).is_err()
+                || GetClientRect(hwnd, &mut area).is_err()
+                || area.right <= 0
+                || area.bottom <= 0
+            {
+                return;
+            }
+            let d = (32. * win.scale_factor()).round() as i32;
+            let shape = CreateRoundRectRgn(0, 0, area.right + 1, area.bottom + 1, d, d);
+            if !shape.0.is_null() && SetWindowRgn(hwnd, Some(shape), true) == 0 {
+                let _ = DeleteObject(shape.into());
+            }
+        }
+    }
+
     pub fn new(
         win: &Window,
         env: ICoreWebView2Environment,
@@ -72,12 +103,15 @@ impl Panel {
         url: &str,
         count: usize,
     ) -> wry::Result<Self> {
-        let quick = key == "*";
+        let files = key == ":";
+        let quick = key == "*" || files;
         let ipc = proxy.clone();
         let link = proxy.clone();
         let mut builder = WebViewBuilder::new()
             .with_environment(env)
-            .with_bounds(if quick {
+            .with_bounds(if files {
+                bounds(win, anchor, 378., 210.)
+            } else if quick {
                 bounds(win, anchor, 326., 140. + 44. * count.max(1) as f64)
             } else {
                 bounds(win, anchor, 360., 560.)
@@ -96,7 +130,11 @@ impl Panel {
             });
         if quick {
             builder = builder
-                .with_html(include_str!("quick.html"))
+                .with_html(if files {
+                    include_str!("recent.html")
+                } else {
+                    include_str!("quick.html")
+                })
                 .with_navigation_handler(|s| !http(&s));
         } else {
             let prefix = format!("{}/", url.split('/').take(3).collect::<Vec<_>>().join("/"));
@@ -133,11 +171,16 @@ impl Panel {
             );
         }
         let _ = view.focus();
-        Ok(Self {
+        let panel = Self {
             view,
             key: key.to_owned(),
             generation,
             anchor,
-        })
+        };
+        if quick {
+            let _ = panel.view.set_memory_usage_level(MemoryUsageLevel::Low);
+        }
+        panel.round_downloads(win);
+        Ok(panel)
     }
 }

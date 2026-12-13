@@ -5,25 +5,17 @@
 !define APPKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\SovaBrowser"
 !define RUNTIME "Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 Name "Sova"
-OutFile ".tools\Sova-Setup-0.1.0-x64.exe"
+OutFile ".tools\Sova-Setup-0.1.6-x64.exe"
 InstallDir "$LOCALAPPDATA\Programs\Sova"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 !define MUI_ICON "sova.ico"
 !define MUI_UNICON "sova.ico"
-!define MUI_WELCOMEPAGE_TITLE "Установка Sova"
-!define MUI_WELCOMEPAGE_TEXT "Браузер Sova будет установлен для текущего пользователя. Закройте предыдущую версию перед обновлением.$\r$\n$\r$\nЕсли Microsoft Edge WebView2 отсутствует, установщик загрузит его через интернет."
-!insertmacro MUI_PAGE_WELCOME
-!insertmacro MUI_PAGE_INSTFILES
-!define MUI_FINISHPAGE_RUN "$INSTDIR\sova.exe"
-!insertmacro MUI_PAGE_FINISH
-!insertmacro MUI_UNPAGE_CONFIRM
-!insertmacro MUI_UNPAGE_INSTFILES
-!insertmacro MUI_LANGUAGE "Russian"
-VIProductVersion "0.1.0.0"
+!include "installer-ui.nsh"
+VIProductVersion "0.1.6.0"
 VIAddVersionKey "ProductName" "Sova"
 VIAddVersionKey "FileDescription" "Sova Browser Setup"
-VIAddVersionKey "FileVersion" "0.1.0"
+VIAddVersionKey "FileVersion" "0.1.6"
 VIAddVersionKey "LegalCopyright" "Sova contributors"
 Function .onInit
  ${IfNot} ${RunningX64}
@@ -55,7 +47,9 @@ Section
  ready:
  SetOutPath "$INSTDIR"
  File "target\release\sova.exe"
+ SetOverwrite ifnewer
  File "WebView2Loader.dll"
+ SetOverwrite on
  File "README.md"
  WriteUninstaller "$INSTDIR\Uninstall.exe"
  ${GetParameters} $0
@@ -64,7 +58,7 @@ Section
  CreateShortcut "$SMPROGRAMS\Sova.lnk" "$INSTDIR\sova.exe"
  SetRegView 64
  WriteRegStr HKCU "${APPKEY}" "DisplayName" "Sova"
- WriteRegStr HKCU "${APPKEY}" "DisplayVersion" "0.1.0"
+ WriteRegStr HKCU "${APPKEY}" "DisplayVersion" "0.1.6"
  WriteRegStr HKCU "${APPKEY}" "DisplayIcon" "$INSTDIR\sova.exe"
  WriteRegStr HKCU "${APPKEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
  WriteRegDWORD HKCU "${APPKEY}" "NoModify" 1
@@ -110,4 +104,3 @@ Section "Uninstall"
  Delete "$INSTDIR\Uninstall.exe"
  RMDir "$INSTDIR"
 SectionEnd
-

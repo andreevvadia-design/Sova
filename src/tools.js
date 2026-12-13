@@ -2,7 +2,7 @@ const pinned=document.createElement('div');
 pinned.id='pinned';get('ext').before(pinned);
 function toolbar(data){
  pinned.replaceChildren();
- for(let item of data.items.filter(row=>row.enabled&&row.pinned&&row.launch)){
+ for(let item of data.items.filter(row=>row.pinned&&((row.enabled&&row.launch)||row.preview))){
  const b=document.createElement('button');b.title=item.name;b.setAttribute('aria-label',item.name);b.dataset.folder=item.folder;
  if(item.icon){const img=new Image(18,18);img.src=item.icon;b.append(img)}else b.textContent=item.name[0];
  b.onclick=()=>launchAt(item.folder,b);pinned.append(b)
@@ -19,11 +19,15 @@ function quickManage(folder,add){
 }
 get('ext').onclick=()=>send('quick '+anchor(get('ext')));
 function markTools(folder){
+ const button=get('downloadsButton');
+ button.classList.toggle('lit',folder===':');
+ button.setAttribute('aria-expanded',folder===':');
+ if(folder===':')button.classList.remove('unread');
  get('ext').classList.toggle('lit',folder==='*');
  for(const button of pinned.children)button.classList.toggle('lit',button.dataset.folder===folder)
 }
 
 document.addEventListener('pointerdown',e=>{
- if(!e.target.closest('#pinned,#ext')&&document.querySelector('nav .lit'))send('outside')
+ if(!e.target.closest('#pinned,#ext,#downloadsButton')&&document.querySelector('nav .lit'))send('outside')
 },true);
 document.addEventListener('keydown',e=>{if(e.key==='Escape')send('outside')},true);

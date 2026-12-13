@@ -1,0 +1,80 @@
+<!doctype html><html lang="ru"><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline'">
+<style>
+*{box-sizing:border-box}
+html{background:#222329;overflow:hidden}
+body{border-radius:16px;overflow:hidden;--accent:#b9afff;margin:0;height:100vh;display:flex;flex-direction:column;background:#222329;color:#f6f6fc;border:1px solid #414249;font:13px "Segoe UI",sans-serif;user-select:none}
+header,article,button{display:flex;align-items:center}
+header{flex:none;height:53px;padding:0 12px 0 19px;font-size:16px;font-weight:600}
+header span{flex:1}
+button{justify-content:center;width:32px;height:32px;border:0;background:none;color:#c4c5d0;border-radius:50%;cursor:pointer;font:inherit;transition:background .14s,color .14s}
+button:hover{background:#ffffff12;color:white}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
+svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+main{flex:1;overflow:auto;scrollbar-width:thin;color-scheme:dark;padding:0 7px}
+article{height:68px;padding:0 5px 0 10px;border-radius:11px}
+article:hover{background:#ffffff08}
+i{display:grid;place-items:center;width:37px;height:40px;background:color-mix(in srgb,var(--accent) 11%,transparent);color:var(--accent);border-radius:9px;font:600 10px "Segoe UI"}
+section{min-width:0;flex:1;margin:0 11px}
+strong,small{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+strong{font-weight:600}
+small{margin-top:3px;color:#b7b8c4;font-size:12px}
+.failed small{color:#ffa293}
+progress{display:block;margin-top:6px;width:100%;height:4px;accent-color:var(--accent)}
+#all{flex:none;width:100%;height:46px;border-radius:0;border-top:1px solid #ffffff14;color:var(--accent);justify-content:space-between;padding:0 19px;font-weight:600}
+main:empty:before{content:"Пока нет загрузок";height:100%;display:grid;place-items:center;color:#b7b8c4}
+@media(prefers-reduced-motion:no-preference){body{animation:slide .15s ease-out}@keyframes slide{from{opacity:.6}}}
+</style>
+<body role="dialog" aria-label="Недавние загрузки">
+<header><span>Недавние загрузки</span></header>
+<main></main>
+<button id="all">Показать все загрузки<svg viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+<script>
+const send=s=>window.ipc.postMessage(s),list=document.querySelector('main'),head=document.querySelector('header');
+const paths={folder:'M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 10h18',close:'M6 6l12 12M6 18 18 6',pause:'M8 5v14M16 5v14',resume:'M7 4v16l12-8Z'};
+function add(parent,tag,text=''){
+ const el=document.createElement(tag);el.textContent=text;parent.append(el);return el
+}
+function button(parent,label,icon,msg){
+ const b=add(parent,'button');b.title=label;b.setAttribute('aria-label',label);
+ b.innerHTML='<svg viewBox="0 0 24 24"><path d="'+paths[icon]+'"/></svg>';
+ b.onclick=()=>send(msg)
+}
+button(head,'Открыть папку загрузок','folder','fileAction folder');
+button(head,'Закрыть','close','dismiss');
+document.getElementById('all').onclick=()=>send('allFiles');
+document.onkeydown=e=>{if(e.ctrlKey&&e.code==='KeyJ'){e.preventDefault();send('allFiles')}};
+function size(n){
+ const i=Math.min(3,Math.floor(Math.log2(Math.max(1,n))/10));
+ return (n/1024**i).toLocaleString('ru',{maximumFractionDigits:1})+' '+['Б','КБ','МБ','ГБ'][i]
+}
+let count=-1;
+function draw(rows,color){
+ if(count!==rows.length){count=rows.length;send('size 378 '+(count?101+68*count:200))}
+ document.body.style.setProperty('--accent',color);
+ for(const el of [...list.children])if(!rows.some(r=>el.id==='r'+r.id))el.remove();
+ rows.forEach((r,index)=>{
+ const id='r'+r.id,active=r.state==='running'||r.state==='paused';
+ const el=document.getElementById(id)||add(list,'article');el.id=id;
+ if(list.children[index]!==el)list.insertBefore(el,list.children[index]);
+ if(el.className!==r.state){
+ el.className=r.state;el.replaceChildren();
+ add(el,'i',r.name.includes('.')?r.name.split('.').pop().toUpperCase().slice(0,4):'ФАЙЛ');
+ const info=add(el,'section');add(info,'strong',r.name).title=r.path;add(info,'small');
+ const action=(label,icon,cmd)=>button(el,label,icon,'fileAction '+cmd+' '+r.id);
+ if(active){
+ add(info,'progress').setAttribute('aria-label',r.name);
+ if(r.state==='running')action('Пауза','pause','pause');else action('Продолжить','resume','resume');
+ action('Отменить','close','cancel')
+ }else{
+ if(r.state==='done')action('Показать в папке','folder','reveal');
+ action('Убрать из списка','close','forget')
+ }
+ }
+ const status={running:r.eta||'Загрузка',paused:'Пауза',done:'Готово',failed:'Прервано',cancelled:'Отменено'}[r.state];
+ el.querySelector('small').title=el.querySelector('small').textContent=status+' · '+size(r.bytes)+(active&&r.total>r.bytes?' из '+size(r.total):'');
+ if(active&&r.total>0){const p=el.querySelector('progress');p.max=r.total;p.value=r.bytes}
+ })
+}
+send('ready')
+</script></body></html>

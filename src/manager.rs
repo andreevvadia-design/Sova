@@ -14,7 +14,7 @@ use webview2_com::{
     ProfileGetBrowserExtensionsCompletedHandler,
 };
 use windows::core::{Interface, BOOL, HSTRING, PWSTR};
-use wry::{WebView, WebViewExtWindows};
+use wry::{WebView, WebViewBuilderExtWindows, WebViewExtWindows};
 
 #[derive(Clone)]
 pub struct Manager {
@@ -60,6 +60,24 @@ impl Manager {
             errors: Default::default(),
         }
     }
+    pub fn start_host(
+        &self,
+        profile: &mut wry::WebContext,
+        win: &tao::window::Window,
+        eco: bool,
+    ) -> Option<WebView> {
+        let v = crate::memory::engine(wry::WebViewBuilder::new_with_web_context(profile), eco)
+            .with_visible(false)
+            .with_browser_extensions_enabled(true)
+            .build_as_child(win)
+            .ok()?;
+        self.attach(&v).ok()?;
+        let _ = v.set_memory_usage_level(wry::MemoryUsageLevel::Low);
+        Some(v)
+    }
+    pub fn resolved(&self, key: &str) -> bool {
+        self.items.borrow().contains_key(key) || self.errors.borrow().contains_key(key)
+    }
     fn notify(&self, text: &str) {
         let _ = self.proxy.send_event(Msg::Manager(text.to_string()));
     }
@@ -70,6 +88,8 @@ impl Manager {
         self.notify("");
     }
     pub fn attach(&self, v: &WebView) -> windows::core::Result<()> {
+        self.items.borrow_mut().clear();
+        self.errors.borrow_mut().clear();
         let this = self.clone();
         unsafe {
             let profile = v
@@ -155,6 +175,15 @@ impl Manager {
                 ) {
                     data["icon"] = json!(icon(&path, &m));
                     data["launch"] = json!(launch_url(&m, &id));
+                }
+            }
+            // Only the toolbar uses this placeholder. Launch requires a live extension.
+            if !self.resolved(&key) {
+                if let Ok(m) = serde_json::from_slice(
+                    &fs::read(path.join("manifest.json")).unwrap_or_default(),
+                ) {
+                    data["preview"] = json!(launch_url(&m, &key).is_some());
+                    data["icon"] = json!(icon(&path, &m));
                 }
             }
             rows.push(data)
