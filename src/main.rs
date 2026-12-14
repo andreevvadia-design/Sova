@@ -8,6 +8,7 @@ mod manager;
 mod panel;
 mod settings;
 mod store;
+mod update;
 use serde_json::json;
 use std::{cell::Cell, env, fs, process::Command, rc::Rc};
 use tao::{
@@ -101,6 +102,7 @@ fn address(input: &str, adult: bool) -> String {
     u.into()
 }
 enum Msg {
+    Update(update::Event),
     ToggleFullscreen,
     Tick,
     Transfer,
@@ -177,6 +179,7 @@ fn main() {
     let path = root.join("settings.json");
     let mut prefs = settings::load(&path);
     let mut modal = false;
+    let mut updater = update::Updater::default();
     let downloads = downloads::Downloads::new(root.join("downloads.json"));
     let mut retired: Vec<Tab> = vec![];
     let mut pending: Option<store::Package> = None;
@@ -213,6 +216,8 @@ fn main() {
                 .replace("/*STORE*/", include_str!("store.js"))
                 .replace("<!--SETTINGS-->", include_str!("settings.html"))
                 .replace("/*SETTINGS*/", include_str!("settings.js"))
+                .replace("<!--UPDATE-->", include_str!("update.html"))
+                .replace("/*UPDATE*/", include_str!("update.js"))
                 .replace("/*MANAGE_CSS*/", include_str!("manage.css"))
                 .replace("/*MANAGE_JS*/", include_str!("manage.js"))
                 .replace("/*OWL*/", include_str!("owl.js"))
@@ -280,6 +285,7 @@ match event {
                 ..
             } => layout = true,
             Event::UserEvent(msg) => match msg {
+ Msg::Update(result)=>{updater.finished(result,&ui,prefs["autoUpdate"]==true);return;}
  Msg::ToggleFullscreen=>{
  pending_launch=None;
  full=!full;
@@ -372,6 +378,10 @@ Msg::Hit=>{
                     let (cmd, arg) = s.split_once(' ').unwrap_or((&s, ""));
                     let idx = arg.parse::<usize>().unwrap_or(active).min(tabs.len() - 1);
                     match cmd {
+"checkUpdate"|"fetchUpdate"|"restartUpdate" if modal=>{
+ if updater.action(cmd,&ui,&proxy,downloads.running()||downloading){*flow=ControlFlow::Exit;}
+ return;
+}
 "transfer"=>{let (action,id)=arg.split_once(' ').unwrap_or((arg,"0"));downloads.command(action,id.parse().unwrap_or(0),&ui);return;}
 "downloads"=>{if let Some(i)=tabs.iter().position(|t|t.url=="sova://downloads"){active=i;}else{seq+=1;let mut tab=Tab::new(seq);tab.title="Загрузки".into();tab.url="sova://downloads".into();tabs.push(tab);active=tabs.len()-1;}layout=true;downloads.update(&ui,true);}
 
@@ -484,6 +494,8 @@ Msg::Hit=>{
                         }
                         "ready" => {
                             let _ = ui.evaluate_script(&format!("configure({prefs})"));
+                            let _=ui.evaluate_script(&format!("get('updateVersion').textContent='Sova {}'",env!("CARGO_PKG_VERSION")));
+                            if prefs["autoUpdate"]==true{updater.start(&ui,&proxy,false);}
                             downloads.update(&ui,true);panel::update(&ui,None,&manager,&pins,&prefs["color"]);win.set_visible(true);let _=ui.focus();if env::args().nth(1).as_deref()==Some("--extensions"){let _=ui.evaluate_script("openExtensions()");}
                             layout = true;
                             if env::args().nth(1).as_deref() == Some("--settings") {

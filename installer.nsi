@@ -5,19 +5,27 @@
 !define APPKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\SovaBrowser"
 !define RUNTIME "Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 Name "Sova"
-OutFile ".tools\Sova-Setup-0.1.7.1-x64.exe"
+OutFile ".tools\Sova-Setup-0.1.8-x64.exe"
 InstallDir "$LOCALAPPDATA\Programs\Sova"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 !define MUI_ICON "sova.ico"
 !define MUI_UNICON "sova.ico"
 !include "installer-ui.nsh"
-VIProductVersion "0.1.7.1"
+VIProductVersion "0.1.8.0"
 VIAddVersionKey "ProductName" "Sova"
 VIAddVersionKey "FileDescription" "Sova Browser Setup"
-VIAddVersionKey "FileVersion" "0.1.7.1"
+VIAddVersionKey "FileVersion" "0.1.8"
 VIAddVersionKey "LegalCopyright" "Sova contributors"
 Function .onInit
+ SetRegView 64
+ ${IfNot} ${Silent}
+ ${AndIf} $INSTDIR == "$LOCALAPPDATA\Programs\Sova"
+  ReadRegStr $0 HKCU "${APPKEY}" "InstallLocation"
+  StrCmp $0 "" +3
+  IfFileExists "$0\sova.exe" 0 +2
+  StrCpy $INSTDIR "$0"
+ ${EndIf}
  ${IfNot} ${RunningX64}
   MessageBox MB_ICONSTOP "Требуется 64-разрядная Windows." /SD IDOK
   Abort
@@ -57,8 +65,9 @@ Section
  CreateShortcut "$DESKTOP\Sova.lnk" "$INSTDIR\sova.exe"
  CreateShortcut "$SMPROGRAMS\Sova.lnk" "$INSTDIR\sova.exe"
  SetRegView 64
+ WriteRegStr HKCU "${APPKEY}" "InstallLocation" "$INSTDIR"
  WriteRegStr HKCU "${APPKEY}" "DisplayName" "Sova"
- WriteRegStr HKCU "${APPKEY}" "DisplayVersion" "0.1.7"
+ WriteRegStr HKCU "${APPKEY}" "DisplayVersion" "0.1.8"
  WriteRegStr HKCU "${APPKEY}" "DisplayIcon" "$INSTDIR\sova.exe"
  WriteRegStr HKCU "${APPKEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
  WriteRegDWORD HKCU "${APPKEY}" "NoModify" 1
@@ -99,6 +108,7 @@ Section "Uninstall"
  System::Call 'shell32::SHChangeNotify(i 0x08000000,i 0,p 0,p 0)'
  files:
  Delete "$INSTDIR\sova.exe"
+ Delete "$INSTDIR\sova.previous.exe"
  Delete "$INSTDIR\WebView2Loader.dll"
  Delete "$INSTDIR\README.md"
  Delete "$INSTDIR\Uninstall.exe"

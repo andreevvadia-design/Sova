@@ -24,6 +24,10 @@
 </style>
 <dialog id="prefs" aria-labelledby="settingsTitle">
 <div class="row"><h2 id="settingsTitle">Настройки</h2><button title="Закрыть" data-i="x" onclick="get('prefs').close()"></button></div>
+<h3>Обновления</h3>
+<div id="updateLine"><strong id="updateVersion">Sova</strong><small id="updateStatus" role="status"></small></div>
+<button id="updateCheck">Проверить обновления</button>
+<label>Проверять при запуске<input type="checkbox" id="autoUpdate"></label>
 <h3>Оформление</h3>
 <div class="pref-line">Цвет акцента<div id="palette"></div></div>
 <label>Анимации интерфейса<input type="checkbox" id="motion"></label>

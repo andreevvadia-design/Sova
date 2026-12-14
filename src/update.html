@@ -1,0 +1,19 @@
+<style>
+#updateBox{width:min(412px,92vw);padding:26px;background:#202127;border-radius:22px}
+#updateBox .updateMark{height:52px;width:52px;background:var(--owl) center/contain no-repeat;margin-bottom:17px}
+#updateBox h2{font-size:23px;letter-spacing:-.6px}
+#updateBox p{font-size:14px;line-height:1.5;margin:10px 0 22px}
+#updateBox .updateActions{display:flex;justify-content:flex-end;gap:8px}
+#updateBox button,#prefs #updateCheck{padding:0 14px;font-size:13px}
+#updateBox #updateNow,#prefs #updateCheck{color:#1b1930;background:var(--accent);font-weight:600}
+#prefs #updateCheck{margin:4px 22px 12px}
+#updateBox button:disabled,#prefs #updateCheck:disabled{opacity:.6;cursor:wait}
+#updateLine{padding:3px 22px 10px}
+#settings.hasUpdate{position:relative}
+#settings.hasUpdate:after{content:'';position:absolute;right:3px;top:3px;width:8px;height:8px;background:var(--accent);border-radius:50%}
+</style>
+<dialog id="updateBox" aria-labelledby="updateTitle">
+<div class="updateMark"></div><h2 id="updateTitle">Обновление Sova</h2>
+<p id="updateInfo" role="status"></p>
+<div class="updateActions"><button id="updateLater">Позже</button><button id="updateNow">Обновить</button></div>
+</dialog>

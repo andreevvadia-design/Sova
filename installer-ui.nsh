@@ -11,7 +11,100 @@ Var HeadFont
 Var BodyFont
 Var LabelFont
 Var DonePage
-Page custom Welcome
+Var FolderEdit
+Var BrowseButton
+
+Function BrowseFolder
+ Pop $0
+ ${NSD_GetText} $FolderEdit $1
+ nsDialogs::SelectFolderDialog "Выберите папку для Sova" "$1"
+ Pop $1
+ StrCmp $1 "error" done
+ StrCmp $1 "" done
+ ${GetRoot} "$1" $2
+ StrCmp "$1" "$2" root
+ StrCmp "$1" "$2\" root chosen
+ root:
+ StrCpy $1 "$2\Sova"
+ chosen:
+ IfFileExists "$1\sova.exe" selected
+ FindFirst $2 $3 "$1\*"
+ check_content:
+ StrCmp $3 "" no_content
+ StrCmp $3 "." skip
+ StrCmp $3 ".." skip
+ FindClose $2
+ Goto subfolder
+ skip:
+ FindNext $2 $3
+ Goto check_content
+ no_content:
+ FindClose $2
+ Goto selected
+ subfolder:
+ ${GetFileName} "$1" $2
+ StrCmp $2 "Sova" selected
+ StrCpy $1 "$1\Sova"
+ selected:
+ ${NSD_SetText} $FolderEdit "$1"
+ done:
+FunctionEnd
+
+Function CheckFolder
+ ${NSD_GetText} $FolderEdit $0
+ StrLen $1 $0
+ ${If} $1 > 230
+  MessageBox MB_ICONEXCLAMATION "Путь слишком длинный. Выберите папку с более коротким именем."
+  Abort
+ ${EndIf}
+ StrCpy $1 $0 2 1
+ StrCmp $1 ":\" 0 invalid
+ System::Call 'kernel32::GetFullPathNameW(w r0, i ${NSIS_MAX_STRLEN}, w .r1, p 0)i.r2'
+ ${If} $2 == 0
+ ${OrIf} $2 > 230
+  Goto invalid
+ ${EndIf}
+ StrLen $2 $1
+ ${If} $2 < 4
+  Goto invalid
+ ${EndIf}
+ IfFileExists "$1\sova.exe" 0 check_empty
+ IfFileExists "$1\Uninstall.exe" 0 occupied
+ IfFileExists "$1\WebView2Loader.dll" writable occupied
+ check_empty:
+ FindFirst $2 $3 "$1\*"
+ loop:
+ StrCmp $3 "" empty
+ StrCmp $3 "." next
+ StrCmp $3 ".." next
+ FindClose $2
+ occupied:
+ MessageBox MB_ICONEXCLAMATION "В этой папке уже есть другие файлы. Выберите пустую папку или папку установленной Sova."
+ Abort
+ next:
+ FindNext $2 $3
+ Goto loop
+ empty:
+ FindClose $2
+ writable:
+ ClearErrors
+ CreateDirectory "$1"
+ IfErrors denied
+ GetTempFileName $2 "$1"
+ IfErrors denied
+ Delete "$2"
+ StrCpy $INSTDIR "$1"
+ Return
+ invalid:
+ MessageBox MB_ICONEXCLAMATION "Укажите полный путь к папке, например E:\Браузеры\Sova."
+ Abort
+ denied:
+ MessageBox MB_ICONEXCLAMATION "Не удалось записать файл. Выберите другую папку, доступную для записи."
+ Abort
+FunctionEnd
+
+
+Page custom Welcome CheckFolder
 !define MUI_PAGE_CUSTOMFUNCTION_SHOW ProgressTheme
 !insertmacro MUI_PAGE_INSTFILES
 Page custom Finish
@@ -110,10 +203,22 @@ FunctionEnd
  ${NSD_CreateBitmap} 0 0 40% 100% ""
  Pop $0
  ${NSD_SetStretchedImage} $0 "$PLUGINSDIR\sova-wizard.bmp" $Graphic
- !insertmacro TextBlock 11% 8% BCB1FF $LabelFont "SOVA   /   0.1.7"
+ !insertmacro TextBlock 11% 8% BCB1FF $LabelFont "SOVA   /   0.1.8"
  !insertmacro TextBlock 20% 14% F6F5FC $HeadFont "${title}"
+ ${If} $DonePage == 0
+ !insertmacro TextBlock 35% 7% DAD9E4 $BodyFont "Папка установки"
+ ${NSD_CreateDirRequest} 43% 43% 36% 8% "$INSTDIR"
+ Pop $FolderEdit
+ SetCtlColors $FolderEdit F6F5FC 292A33
+ SendMessage $FolderEdit ${WM_SETFONT} $BodyFont 1
+ ${NSD_CreateButton} 80% 43% 16% 8% "Обзор…"
+ Pop $BrowseButton
+ ${NSD_OnClick} $BrowseButton BrowseFolder
+ !insertmacro TextBlock 54% 21% ABA9BA $BodyFont "Закройте Sova перед установкой. Для загрузки WebView2 может понадобиться интернет."
+ ${Else}
  !insertmacro TextBlock 36% 17% DAD9E4 $BodyFont "${body}"
  !insertmacro TextBlock 54% 18% ABA9BA $BodyFont "${note}"
+ ${EndIf}
  nsDialogs::CreateControl STATIC 0x50000301 0 43% 76% 31% 12% "${action}"
  Pop $Action
  SetCtlColors $Action 211D35 BDB2FF

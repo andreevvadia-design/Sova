@@ -62,7 +62,7 @@ body.fullscreen main,body.fullscreen #downloads{height:100vh}
 </section></article></main>
 <footer><span data-i="shield"></span><span id="status"></span></footer>
 <!--STORE-->
-<!--SETTINGS--><script>
+<!--SETTINGS--><!--UPDATE--><script>
 /*OWL*/
  
 const get=id=>document.getElementById(id),send=s=>window.ipc.postMessage(s);
@@ -104,6 +104,7 @@ let t=performance.now();if(t-clickTime<420&&Math.hypot(lastX-e.screenX,lastY-e.s
 document.onkeydown=e=>{if(!e.ctrlKey||document.querySelector('dialog[open]'))return;if(e.code==='KeyJ'){e.preventDefault();send('downloads')}if(e.code==='KeyL'){e.preventDefault();get('bar').focus();get('bar').select()}if(e.code==='KeyT')send('new');if(e.code==='KeyW')send('close')};
 
 /*SETTINGS*/
+/*UPDATE*/
 /*TOOLS*/
 /*DOWNLOADS*/
 send('ready');
