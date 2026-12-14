@@ -104,6 +104,7 @@ fn address(input: &str, adult: bool) -> String {
 enum Msg {
     Update(update::Event),
     ToggleFullscreen,
+    PlayerFullscreen(usize, bool),
     Tick,
     Transfer,
     DownloadError,
@@ -233,7 +234,7 @@ fn main() {
         .unwrap();
     let proxy = event_loop.create_proxy();
 
-    let mut full = false;
+    let mut screen = fullscreen::Screen::default();
     let _ = fullscreen::bind(&ui, proxy.clone());
     let _ = ui.set_memory_usage_level(MemoryUsageLevel::Low);
     let manager = manager::Manager::new(ext.clone(), proxy.clone());
@@ -269,7 +270,7 @@ fn main() {
         let old_id=tabs[active].id;let mut navigate = None;
         let mut layout = false;
         if matches!(&event,Event::UserEvent(Msg::Ui(_)|Msg::Open(_))){pending_launch=None;}
- let dismiss=matches!(&event,Event::UserEvent(Msg::Open(_)|Msg::ToggleFullscreen))||matches!(&event,Event::UserEvent(Msg::Ui(s)) if !s.starts_with("quick ")&&!s.starts_with("flyout "));
+ let dismiss=matches!(&event,Event::UserEvent(Msg::Open(_)|Msg::ToggleFullscreen|Msg::PlayerFullscreen(_,true)))||matches!(&event,Event::UserEvent(Msg::Ui(s)) if !s.starts_with("quick ")&&!s.starts_with("flyout "));
  if dismiss&&fly.take().is_some(){let _=ui.evaluate_script("markTools('')");}
  if matches!(&event,Event::UserEvent(Msg::Ui(s)) if s=="outside"){return;}
 match event {
@@ -288,10 +289,19 @@ match event {
  Msg::Update(result)=>{updater.finished(result,&ui,prefs["autoUpdate"]==true);return;}
  Msg::ToggleFullscreen=>{
  pending_launch=None;
- full=!full;
- win.set_fullscreen(full.then_some(tao::window::Fullscreen::Borderless(None)));
- let _=ui.evaluate_script(&format!("document.body.classList.toggle('fullscreen',{full})"));
+ if screen.player.is_some(){
+ if let Some(view)=&tabs[active].view{fullscreen::exit_player(view);}
+ }
+ screen.toggle();
  if let Some(view)=tabs[active].view.as_ref().filter(|_|!modal){let _=view.focus();}else{let _=ui.focus();}
+ layout=true;
+ }
+ Msg::PlayerFullscreen(id,enter)=>{
+ if id!=tabs[active].id||modal||tabs[active].view.is_none(){
+ if enter{if let Some(view)=tabs.iter().find(|t|t.id==id).and_then(|t|t.view.as_ref()){fullscreen::exit_player(view);}}
+ return;
+ }
+ screen.player=enter.then_some(id);
  layout=true;
  }
  Msg::Transfer|Msg::Tick=>{
@@ -596,6 +606,9 @@ Msg::Hit=>{
             _ => return,
         }
         if tabs[active].id!=old_id{
+ if screen.player.take().is_some(){
+ if let Some(view)=tabs.iter().find(|t|t.id==old_id).and_then(|t|t.view.as_ref()){fullscreen::exit_player(view);}
+ }
  if let Some(t)=tabs.iter_mut().find(|t|t.id==old_id){t.used=Instant::now()}
  tabs[active].used=Instant::now();
  if navigate.is_none()&&tabs[active].view.is_none()&&http(&tabs[active].url){navigate=Some(tabs[active].url.clone());}
@@ -650,6 +663,7 @@ Msg::Hit=>{
  })),&mut token);
  }
                 let _=fullscreen::bind(&v,proxy.clone());
+                let _=fullscreen::watch_player(&v,id,proxy.clone());
                 if downloads.attach(&v,id,proxy.clone()).is_err(){let _=proxy.send_event(Msg::DownloadError);} tabs[active].view = Some(v);
             }
             let tab = &mut tabs[active];
@@ -658,6 +672,11 @@ Msg::Hit=>{
             layout = true;
         }
         if layout {
+            let full=screen.active();
+            if full!=win.fullscreen().is_some(){
+                win.set_fullscreen(full.then_some(tao::window::Fullscreen::Borderless(None)));
+                let _=ui.evaluate_script(&format!("document.body.classList.toggle('fullscreen',{full})"));
+            }
             let size = win.inner_size().to_logical::<f64>(win.scale_factor());
             let (w, h) = (size.width, size.height);
             let _ = ui.set_bounds(rect(w, h, 0.));

@@ -58,3 +58,61 @@ fn fullscreen_has_no_toolbar_or_insets() {
         }
     }
 }
+
+// A page can enter HTML fullscreen inside an existing F11 session.
+// Leaving the player must restore the previous browser mode.
+#[derive(Default)]
+pub struct Screen {
+    browser: bool,
+    pub player: Option<usize>,
+}
+impl Screen {
+    pub fn active(&self) -> bool {
+        self.browser || self.player.is_some()
+    }
+    pub fn toggle(&mut self) {
+        self.browser = !self.active();
+        self.player = None;
+    }
+}
+pub fn exit_player(view: &WebView) {
+    let _ = view
+        .evaluate_script("if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});");
+}
+pub fn watch_player(
+    view: &WebView,
+    id: usize,
+    proxy: EventLoopProxy<Msg>,
+) -> windows::core::Result<()> {
+    use webview2_com::ContainsFullScreenElementChangedEventHandler;
+    let mut token = 0;
+    unsafe {
+        view.webview().add_ContainsFullScreenElementChanged(
+            &ContainsFullScreenElementChangedEventHandler::create(Box::new(move |sender, _| {
+                if let Some(core) = sender {
+                    let mut active = windows::core::BOOL::default();
+                    core.ContainsFullScreenElement(&mut active)?;
+                    let _ = proxy.send_event(Msg::PlayerFullscreen(id, active.as_bool()));
+                }
+                Ok(())
+            })),
+            &mut token,
+        )
+    }
+}
+#[test]
+fn player_restores_f11() {
+    for browser in [true, false] {
+        let mut screen = Screen {
+            browser,
+            player: None,
+        };
+        screen.player = Some(4);
+        assert!(screen.active());
+        screen.player = None;
+        assert_eq!(screen.active(), browser);
+        screen.player = Some(4);
+        screen.toggle();
+        assert!(!screen.active());
+    }
+}
