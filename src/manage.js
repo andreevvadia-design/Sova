@@ -36,7 +36,7 @@ function showInstalled(items,message){
  
  if(item.launch){
  const open=make(buttons,'button','primary','Открыть');
- open.disabled=!item.enabled;open.title=item.enabled?'Открыть '+item.name:'Включите расширение';
+ if(item.folder==='jghecgabfgfdldnmbfkhmffcabddioke')open.textContent='Громкость Sova';open.disabled=!item.enabled;open.title=item.enabled?'Открыть '+item.name:'Включите расширение';
  open.onclick=()=>{help.close();setTimeout(()=>launchAt(item.folder),35)};
  }else make(buttons,'small','','Без панели');
  const detail=make(buttons,'button','','Подробнее');

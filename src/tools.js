@@ -18,7 +18,7 @@ function quickManage(folder,add){
  if(!add&&folder)window.jumpTo=folder;
 }
 get('ext').onclick=()=>send('quick '+anchor(get('ext')));
-function markTools(folder){
+function markTools(folder){get('more').classList.toggle('lit',folder==='menu');
  const button=get('downloadsButton');
  button.classList.toggle('lit',folder===':');
  button.setAttribute('aria-expanded',folder===':');
@@ -28,6 +28,6 @@ function markTools(folder){
 }
 
 document.addEventListener('pointerdown',e=>{
- if(!e.target.closest('#pinned,#ext,#downloadsButton')&&document.querySelector('nav .lit'))send('outside')
+ if(!e.target.closest('#pinned,#ext,#downloadsButton,#more')&&document.querySelector('nav .lit'))send('outside')
 },true);
 document.addEventListener('keydown',e=>{if(e.key==='Escape')send('outside')},true);

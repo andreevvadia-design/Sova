@@ -8,7 +8,6 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
 };
-use tao::event_loop::EventLoopProxy;
 use wry::WebView;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -212,7 +211,7 @@ impl Updater {
         let data = json!({"current":VERSION,"version":self.release.as_ref().map(|r|&r.version),"state":state,"message":message,"popup":popup});
         let _ = ui.evaluate_script(&format!("updateStatus({data})"));
     }
-    pub fn start(&mut self, ui: &WebView, proxy: &EventLoopProxy<Msg>, manual: bool) {
+    pub fn start(&mut self, ui: &WebView, proxy: &crate::Router, manual: bool) {
         if self.busy || self.package.is_some() {
             return;
         }
@@ -247,13 +246,7 @@ impl Updater {
             Event::Checked(Err(e)) | Event::Downloaded(Err(e)) => self.show(ui, "error", e, false),
         }
     }
-    pub fn action(
-        &mut self,
-        cmd: &str,
-        ui: &WebView,
-        proxy: &EventLoopProxy<Msg>,
-        busy: bool,
-    ) -> bool {
+    pub fn action(&mut self, cmd: &str, ui: &WebView, proxy: &crate::Router, busy: bool) -> bool {
         if self.busy {
             return false;
         }

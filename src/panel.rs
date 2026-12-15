@@ -1,10 +1,10 @@
 use super::*;
 use serde_json::{json, Value};
 use std::path::Path;
-use tao::event_loop::EventLoopProxy;
 use tao::window::Window;
 use webview2_com::AcceleratorKeyPressedEventHandler;
 
+pub const VOLUME: &str = "jghecgabfgfdldnmbfkhmffcabddioke";
 pub struct Panel {
     pub view: WebView,
     pub key: String,
@@ -13,8 +13,8 @@ pub struct Panel {
 }
 pub fn bounds(win: &Window, anchor: f64, width: f64, height: f64) -> Rect {
     let size = win.inner_size().to_logical::<f64>(win.scale_factor());
-    let width = width.clamp(180., 800.).min(size.width - 12.);
-    let height = height.clamp(72., 760.).min(size.height - 102.);
+    let width = width.clamp(80., 4096.).min(size.width - 12.);
+    let height = height.clamp(46., 760.).min(size.height - 102.);
     Rect {
         position: LogicalPosition::new((anchor - width).clamp(6., size.width - width - 6.), 94.)
             .into(),
@@ -67,7 +67,7 @@ pub fn accent_color(accent: &Value) -> &'static str {
 impl Panel {
     // Clip the child HWND too: the page underneath is a separate WebView.
     pub fn round_downloads(&self, win: &Window) {
-        if self.key != ":" {
+        if self.key != VOLUME && self.key != ":" && self.key != "menu" && self.key != "ac" {
             return;
         }
         use windows::Win32::{
@@ -96,21 +96,30 @@ impl Panel {
     pub fn new(
         win: &Window,
         env: ICoreWebView2Environment,
-        proxy: EventLoopProxy<Msg>,
+        proxy: crate::Router,
         generation: u64,
         anchor: f64,
         key: &str,
         url: &str,
         count: usize,
     ) -> wry::Result<Self> {
+        let volume = key == VOLUME;
         let files = key == ":";
-        let quick = key == "*" || files;
+        let ac = key == "ac";
+        let menu = key == "menu";
+        let quick = key == "*" || files || menu || ac || volume;
         let proxy_for_fullscreen = proxy.clone();
         let ipc = proxy.clone();
         let link = proxy.clone();
         let mut builder = WebViewBuilder::new()
             .with_environment(env)
-            .with_bounds(if files {
+            .with_bounds(if volume {
+                bounds(win, anchor, 350., 178.)
+            } else if ac {
+                bounds(win, anchor, count as f64, 46.)
+            } else if menu {
+                bounds(win, anchor, 314., 548.)
+            } else if files {
                 bounds(win, anchor, 378., 210.)
             } else if quick {
                 bounds(win, anchor, 326., 140. + 44. * count.max(1) as f64)
@@ -131,7 +140,13 @@ impl Panel {
             });
         if quick {
             builder = builder
-                .with_html(if files {
+                .with_html(if volume {
+                    include_str!("volume.html")
+                } else if ac {
+                    include_str!("suggest.html")
+                } else if menu {
+                    include_str!("menu.html")
+                } else if files {
                     include_str!("recent.html")
                 } else {
                     include_str!("quick.html")
@@ -172,7 +187,9 @@ impl Panel {
             );
         }
         let _ = fullscreen::bind(&view, proxy_for_fullscreen);
-        let _ = view.focus();
+        if !ac {
+            let _ = view.focus();
+        }
         let panel = Self {
             view,
             key: key.to_owned(),

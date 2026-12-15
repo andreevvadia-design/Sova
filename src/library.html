@@ -1,0 +1,41 @@
+<style>
+#more.lit,#star[aria-pressed=true]{color:var(--accent);background:#ffffff0b}
+#star[aria-pressed=true] svg{fill:currentColor}
+#star{height:26px;min-width:26px;padding:0;border-radius:50%}#star[hidden],#shelf[hidden],#eraseHistory[hidden]{display:none}
+nav form{padding-right:5px;border-radius:18px}nav button{border-radius:50%}
+.tab.fixed{min-width:53px;width:53px;padding:0 12px;justify-content:center;font-weight:600;color:var(--accent)}.tab.fixed button,.tab.fixed.active:before{display:none}.tab.fixed span{text-align:center}
+.tab.drop{box-shadow:inset 3px 0 var(--accent)}.tab.secret{background:color-mix(in srgb,var(--accent) 10%,#212129)}
+#privateMark{display:none;align-items:center;gap:6px;color:var(--accent);font-size:12px;padding:0 6px}
+body.incognito #privateMark{display:flex}body.incognito main h1{font-size:0}body.incognito main h1:after{content:"Инкогнито";font-size:32px}
+#shelf{height:calc(100vh - 94px);overflow:auto;scrollbar-width:thin;scrollbar-color:#45454d transparent}
+.fullscreen #shelf{height:100vh}#shelf article{width:min(820px,91vw);text-align:left;margin:40px auto}
+#shelf h1{font-size:29px;margin:0}#shelf button{width:auto;padding:0 12px;font-size:13px}
+#shelf .row{justify-content:flex-start;gap:6px;flex-wrap:wrap}
+#shelf button.selected{color:var(--accent);background:#ffffff0c}
+#eraseHistory{margin-left:auto}#shelf .heading{display:flex;align-items:center;justify-content:space-between;margin:26px 0 18px}
+#findEntry{padding:13px 15px;border-radius:13px;border:1px solid #ffffff12;background:#202127;margin-bottom:20px}
+#findEntry:focus{border-color:var(--accent)}#shelf small,#shelf time{font-size:12px;color:var(--muted)}
+#shelf .entry{display:flex;gap:10px;align-items:center;padding:11px 8px;border-bottom:1px solid #ffffff0f}
+#shelf .openEntry{min-width:0;flex:1;justify-content:flex-start;height:50px;text-align:left;gap:14px}
+#shelf .openEntry span{min-width:0}#shelf .openEntry b,#shelf .openEntry small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#shelf b{font-size:14px;font-weight:500;margin-bottom:4px}#shelf i{background:#303139;color:var(--accent);width:34px;height:34px;flex:none;border-radius:10px;display:grid;place-items:center;font:600 16px 'Segoe UI'}
+#shelf .blank{text-align:center;padding:72px 0;color:var(--muted)}#shelf .entry input{background:#25262c;height:36px;border-radius:9px;padding:0 12px}
+#shelf .heading span{color:var(--muted);font-size:13px}
+@media(max-width:820px){#privateMark span,#settings{display:none!important}#pinned{max-width:37px}}
+#starBar{display:none;height:34px;background:var(--bar);padding:0 12px 3px;gap:4px;align-items:center}
+body.showStars:not(.fullscreen) #starBar{display:flex}
+body.showStars:not(.fullscreen) :is(main,#downloads,#shelf){height:calc(100vh - 128px)}
+#starItems{display:flex;align-items:center;gap:3px;overflow:auto;scrollbar-width:none;flex:1}
+#starBar button{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;height:27px;font-size:12px;padding:0 10px;max-width:164px;flex-shrink:0}
+#starItems button:before{content:'★';margin-right:7px;color:var(--accent)}
+#starBar>button{margin-left:auto;color:var(--accent)}
+#starItems:empty:after{content:'Нажмите Ctrl + D, чтобы добавить закладку';font-size:12px;color:var(--muted);padding-left:6px;white-space:nowrap}
+</style>
+<div id="starBar"><div id="starItems"></div><button data-cmd="bookmarks">Все закладки</button></div>
+<div id="shelf" hidden><article>
+<div class="row"><button data-cmd="history">История</button><button data-cmd="bookmarks">Закладки</button><button data-cmd="downloads">Загрузки</button><button id="eraseHistory">Очистить историю</button></div>
+<div class="heading"><h1 id="shelfTitle"></h1><span id="shelfCount"></span></div>
+<input id="findEntry" autocomplete="off" type="search" placeholder="Поиск по названию или адресу">
+<div id="entries"></div>
+</article></div>
+<dialog id="clearBox"><h2>Очистить историю Sova?</h2><p>Удалить список посещённых страниц и закрытых вкладок? Закладки и файлы останутся.</p><div class="row"><button id="clearNo">Отмена</button><button class="primary" id="clearYes">Очистить</button></div></dialog>

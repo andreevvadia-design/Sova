@@ -48,12 +48,22 @@ dialog{width:405px;padding:26px;background:#24252d;border:1px solid #ffffff14;bo
 body.fullscreen>header,body.fullscreen>nav,body.fullscreen>footer{display:none}
 body.fullscreen main,body.fullscreen #downloads{height:100vh}
 </style>
-<header><div id="brand"></div><div id="tabs"></div><button title="Новая вкладка" data-cmd="new" data-i="plus"></button><div class="controls"><button title="Свернуть" data-cmd="min" data-i="min"></button><button id="max" data-cmd="max"></button><button title="Закрыть" id="quit" data-cmd="exit" data-i="x"></button></div></header>
+<style>
+#acResults,.pickbody{background:#2c2d33;color:#f5f5f7;overflow:auto;scrollbar-width:thin;scrollbar-color:#55565f transparent;font:15px "Segoe UI",sans-serif;margin:0;padding:6px 0;box-sizing:border-box}
+#acResults{position:fixed;z-index:500;border-radius:0 0 20px 20px;border:1px solid #ffffff15;box-shadow:0 20px 30px #0005}
+#acResults button,.pickbody button{border:0;background:transparent;color:inherit;width:100%;height:34px;display:flex;align-items:center;justify-content:flex-start;gap:12px;padding:0 17px;border-radius:0;font:inherit;white-space:nowrap;overflow:hidden;cursor:pointer}
+#acResults button:hover,.pickbody button:hover,#acResults .chosen,.pickbody .chosen{background:#ffffff12}
+#acResults svg,.pickbody svg{flex:none;width:17px;height:17px;stroke:#bfbfc9;stroke-width:1.7;fill:none;stroke-linecap:round}
+#search.suggesting,nav form.suggesting{background:#2c2d33;border-radius:18px 18px 0 0;border-color:var(--accent);border-bottom-color:#ffffff21}
+#search .acClear,nav .acClear{background:transparent!important;color:#aaaab5;width:26px;height:26px;flex-shrink:0;padding:0}
+input:placeholder-shown+.acClear,nav form:not(:focus-within) .acClear{display:none}
+#search button:last-child{flex-shrink:0;border-radius:50%}
+</style><header><div id="brand"></div><div id="tabs"></div><button title="Новая вкладка" data-cmd="new" data-i="plus"></button><div class="controls"><button title="Свернуть" data-cmd="min" data-i="min"></button><button id="max" data-cmd="max"></button><button title="Закрыть" id="quit" data-cmd="exit" data-i="x"></button></div></header>
 <nav><button title="Назад" data-i="back" data-cmd="back"></button><button title="Вперёд" data-i="next" data-cmd="forward"></button><button title="Обновить" data-i="reload" data-cmd="reload"></button>
-<form><span data-i="globe"></span><input id="bar" autocomplete="off" spellcheck="false" placeholder="Поиск или адрес сайта"></form>
-<button hidden class="primary" id="installHere">Установить в Sova</button><button id="downloadsButton" title="Загрузки · Ctrl+J" aria-label="Загрузки" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M12 3V15M7 10L12 15L17 10M4 16V20H20V16"/></svg></button><button id="adult" aria-pressed="false" title="Разрешить результаты 18+ в поиске">18+</button><button id="shield" data-cmd="shield" title="Блокировка рекламы"><span data-i="shield"></span><span id="hits">0</span></button><button id="ext" data-i="puzzle" title="Расширения"></button><button id="settings" title="Настройки" aria-label="Настройки"><svg viewBox="0 0 24 24"><path d="M10 2h4l.7 2.6 2 .9 2.5-1.2 2 3.5-2 1.9v4.6l2 1.9-2 3.5-2.5-1.2-2 .9L14 22h-4l-.7-2.6-2-.9-2.5 1.2-2-3.5 2-1.9V9.7l-2-1.9 2-3.5 2.5 1.2 2-.9Z"/><circle cx="12" cy="12" r="3.5"/></svg></button></nav>
-<!--DOWNLOADS--><main><article><button id="mascot" title="Сова · 67"><b id="six">6</b><canvas width="480" height="240"></canvas><b id="seven">7</b></button><h1>Sova</h1>
-<form id="search"><span data-i="search"></span><input id="query" autocomplete="off" placeholder="Поиск в Sova или адрес сайта"><button title="Перейти" data-i="next"></button></form>
+<div id="privateMark" title="Инкогнито"><svg viewBox="0 0 24 24"><path d="M2 11h20M6 11l2-7h8l2 7M10 17a3 3 0 1 1-6 0 3 3 0 0 1 6 0M20 17a3 3 0 1 1-6 0 3 3 0 0 1 6 0M10 17h4"/></svg><span>Инкогнито</span></div><form><span data-i="globe"></span><input id="bar" autocomplete="off" spellcheck="false" placeholder="Поиск или адрес сайта"><button type="button" id="star" hidden data-cmd="bookmark" aria-label="Закладка"><svg viewBox="0 0 24 24"><path d="M12 2l3 6.4 7 1-5 5 1.2 7-6.2-3.3-6.2 3.3 1.2-7-5-5 7-1z"/></svg></button></form>
+<button hidden class="primary" id="installHere">Установить в Sova</button><button id="downloadsButton" title="Загрузки · Ctrl+J" aria-label="Загрузки" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M12 3V15M7 10L12 15L17 10M4 16V20H20V16"/></svg></button><button id="adult" aria-pressed="false" title="Разрешить результаты 18+ в поиске">18+</button><button id="shield" data-cmd="shield" title="Блокировка рекламы"><span data-i="shield"></span><span id="hits">0</span></button><button id="ext" data-i="puzzle" title="Расширения"></button><button id="settings" title="Настройки" aria-label="Настройки"><svg viewBox="0 0 24 24"><path d="M10 2h4l.7 2.6 2 .9 2.5-1.2 2 3.5-2 1.9v4.6l2 1.9-2 3.5-2.5-1.2-2 .9L14 22h-4l-.7-2.6-2-.9-2.5 1.2-2-3.5 2-1.9V9.7l-2-1.9 2-3.5 2.5 1.2 2-.9Z"/><circle cx="12" cy="12" r="3.5"/></svg></button><button id="more" title="Меню Sova · Alt+F" aria-label="Меню"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.25"/><circle cx="12" cy="12" r="1.25"/><circle cx="12" cy="19" r="1.25"/></svg></button></nav>
+<!--SHELF--><!--DOWNLOADS--><main><article><button id="mascot" title="Сова · 67"><b id="six">6</b><canvas width="480" height="240"></canvas><b id="seven">7</b></button><h1>Sova</h1>
+<form id="search"><span data-i="search"></span><input id="query" autocomplete="off" placeholder="Поиск в Sova или адрес сайта"><button title="Найти" data-i="search"></button></form>
 <section>
 <button data-cmd="go youtube.com"><i><svg viewBox="0 0 24 24"><rect x="1" y="4" width="22" height="16" rx="5" fill="#ff4557"/><path fill="white" d="M10 8L17 12 10 16Z"/></svg></i>YouTube</button>
 <button data-cmd="go ya.ru"><i style="color:#ff6653">Я</i>Яндекс</button>
@@ -77,11 +87,11 @@ get('adult').onclick=()=>{const b=get('adult'),yes=b.getAttribute('aria-pressed'
 function count(n){get('hits').textContent=enabled?n:'Выкл';get('status').textContent=enabled?'Блокировка рекламы включена':'Блокировка рекламы выключена';get('shield').title=enabled?'AdBlock · Заблокировано за сеанс — '+n:'Включить AdBlock'}
 function render(data,i,on,n,big){
 enabled=on;count(n);get('shield').classList.toggle('enabled',on);maxed=big;get('max').title=big?'Восстановить':'Развернуть';get('max').innerHTML=icon(big?'restore':'max');
-let list=get('tabs'),[title,url,id]=data[i];storePage(url);
+let list=get('tabs'),[title,url,id]=data[i];storePage(url);shelf.change(url,data[i]);
 for(let item of Array.from(list.children))if(!data.some(t=>String(t[2])===item.dataset.id))item.remove();
 data.forEach(([title,url,key],j)=>{
 let el=list.children[j];if(!el){el=document.createElement('div');el.className='tab';el.dataset.id=key;el.innerHTML='<span></span><button title="Закрыть вкладку">'+icon('x')+'</button>';list.append(el)}
-el.classList.toggle('active',i===j);el.classList.toggle('sleep',data[j][3]);el.title=title;el.firstChild.textContent=title;
+el.dataset.id=key;el.classList.toggle('active',i===j);el.classList.toggle('sleep',data[j][3]);el.title=title;el.firstChild.textContent=title;arrangeTab(el,j,data[j]);
 el.lastChild.onclick=e=>{e.stopPropagation();send('close '+j)};el.onclick=()=>send('select '+j);el.onauxclick=e=>{if(e.button===1)send('close '+j)}});
 if(current!==id||url)resetCombo();
 if(current!==id)list.children[i].scrollIntoView({inline:'nearest'});
@@ -91,7 +101,7 @@ document.body.classList.toggle('site',!!url&&!library);
 if(url && options.eco) get('mascot').release3d?.();
 if(library){dlButton.classList.remove('unread');paintFiles()}
 if(id!==current||url!==previous&&document.activeElement!==get('bar'))get('bar').value=url;
-if(!url&&id!==current)get('query').value='';
+if(id!==current||url!==previous)ac.close();if(!url&&id!==current){get('query').value='';if(!document.querySelector('dialog[open]'))get('query').focus({preventScroll:true})}
 current=id;previous=url
 }
 get('tabs').onwheel=e=>get('tabs').scrollLeft+=e.deltaY;
@@ -106,6 +116,7 @@ document.onkeydown=e=>{if(!e.ctrlKey||document.querySelector('dialog[open]'))ret
 /*SETTINGS*/
 /*UPDATE*/
 /*TOOLS*/
+/*SHELF*/ /*SUGGEST*/
 /*DOWNLOADS*/
 send('ready');
 const mascot=get('mascot'),reduced=matchMedia('(prefers-reduced-motion: reduce)');

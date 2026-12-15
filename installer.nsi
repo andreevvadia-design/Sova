@@ -5,17 +5,17 @@
 !define APPKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\SovaBrowser"
 !define RUNTIME "Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 Name "Sova"
-OutFile ".tools\Sova-Setup-0.1.9-x64.exe"
+OutFile ".tools\Sova-Setup-0.1.10-x64.exe"
 InstallDir "$LOCALAPPDATA\Programs\Sova"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 !define MUI_ICON "sova.ico"
 !define MUI_UNICON "sova.ico"
 !include "installer-ui.nsh"
-VIProductVersion "0.1.9.0"
+VIProductVersion "0.1.10.0"
 VIAddVersionKey "ProductName" "Sova"
 VIAddVersionKey "FileDescription" "Sova Browser Setup"
-VIAddVersionKey "FileVersion" "0.1.9"
+VIAddVersionKey "FileVersion" "0.1.10"
 VIAddVersionKey "LegalCopyright" "Sova contributors"
 Function .onInit
  SetRegView 64
@@ -67,7 +67,7 @@ Section
  SetRegView 64
  WriteRegStr HKCU "${APPKEY}" "InstallLocation" "$INSTDIR"
  WriteRegStr HKCU "${APPKEY}" "DisplayName" "Sova"
- WriteRegStr HKCU "${APPKEY}" "DisplayVersion" "0.1.9"
+ WriteRegStr HKCU "${APPKEY}" "DisplayVersion" "0.1.10"
  WriteRegStr HKCU "${APPKEY}" "DisplayIcon" "$INSTDIR\sova.exe"
  WriteRegStr HKCU "${APPKEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
  WriteRegDWORD HKCU "${APPKEY}" "NoModify" 1

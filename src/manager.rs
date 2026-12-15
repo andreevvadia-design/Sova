@@ -7,7 +7,6 @@ use std::{
     path::{Path, PathBuf},
     rc::Rc,
 };
-use tao::event_loop::EventLoopProxy;
 use webview2_com::{
     take_pwstr, BrowserExtensionEnableCompletedHandler, BrowserExtensionRemoveCompletedHandler,
     Microsoft::Web::WebView2::Win32::*, ProfileAddBrowserExtensionCompletedHandler,
@@ -21,7 +20,7 @@ pub struct Manager {
     root: PathBuf,
     items: Rc<RefCell<BTreeMap<String, ICoreWebView2BrowserExtension>>>,
     errors: Rc<RefCell<BTreeMap<String, String>>>,
-    proxy: EventLoopProxy<Msg>,
+    proxy: crate::Router,
 }
 fn dirs(root: &Path) -> Vec<(String, PathBuf)> {
     fs::read_dir(root)
@@ -52,7 +51,7 @@ fn archive(root: &Path, key: &str) -> std::io::Result<()> {
     fs::rename(source, dest.join(format!("{key}-{stamp}")))
 }
 impl Manager {
-    pub fn new(root: PathBuf, proxy: EventLoopProxy<Msg>) -> Self {
+    pub fn new(root: PathBuf, proxy: crate::Router) -> Self {
         Self {
             root,
             proxy,
@@ -124,7 +123,9 @@ impl Manager {
                                 move |result, entry| {
                                     if let (Ok(()), Some(e)) = (result, entry) {
                                         handler.items.borrow_mut().insert(folder.clone(), e);
-                                        handler.notify("");
+                                        handler.notify(
+                                            "Расширение подключено. Обновите открытые сайты.",
+                                        );
                                     } else {
                                         handler.failed(&folder)
                                     }
@@ -332,4 +333,120 @@ fn icon(dir: &Path, m: &Value) -> Option<String> {
         }
     }
     None
+}
+
+#[cfg(test)]
+pub fn smoke(win: &tao::window::Window, events: &tao::event_loop::EventLoop<Msg>, root: &Path) {
+    use std::sync::mpsc::channel;
+    let folder = root.join("sample");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("manifest.json"),r#"{"manifest_version":3,"name":"Sova test","version":"1.0","action":{"default_popup":"popup.html"},"content_scripts":[{"matches":["https://fixture.invalid/*"],"js":["test.js"],"run_at":"document_end"}]}"#).unwrap();
+    fs::write(
+        folder.join("test.js"),
+        "document.documentElement.dataset.loaded='yes'",
+    )
+    .unwrap();
+    fs::write(
+        folder.join("popup.html"),
+        "<title>Panel</title><body>Extension</body>",
+    )
+    .unwrap();
+    let www = root.join("site");
+    fs::create_dir_all(&www).unwrap();
+    fs::write(www.join("index.html"), "<body>Web</body>").unwrap();
+    let mut ctx = wry::WebContext::new(Some(root.join("Engine")));
+    let v = wry::WebViewBuilder::new_with_web_context(&mut ctx)
+        .with_browser_extensions_enabled(true)
+        .build_as_child(win)
+        .unwrap();
+    let (tx, rx) = channel();
+    unsafe {
+        let core = v.webview();
+        core.cast::<ICoreWebView2_3>()
+            .unwrap()
+            .SetVirtualHostNameToFolderMapping(
+                &HSTRING::from("fixture.invalid"),
+                &HSTRING::from(www.as_path()),
+                COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_DENY,
+            )
+            .unwrap();
+        let profile = core
+            .cast::<ICoreWebView2_13>()
+            .unwrap()
+            .Profile()
+            .unwrap()
+            .cast::<ICoreWebView2Profile7>()
+            .unwrap();
+        profile
+            .AddBrowserExtension(
+                &HSTRING::from(folder.as_path()),
+                &ProfileAddBrowserExtensionCompletedHandler::create(Box::new(
+                    move |result, ext| {
+                        let mut p = PWSTR::null();
+                        if let (Ok(()), Some(e)) = (result, ext) {
+                            e.Id(&mut p)?;
+                        }
+                        let _ = tx.send(take_pwstr(p));
+                        Ok(())
+                    },
+                )),
+            )
+            .unwrap();
+    }
+    let id = webview2_com::wait_with_pump(rx).unwrap();
+    assert_eq!(id.len(), 32);
+    fn probe(v: &WebView, url: &str, script: &str) -> String {
+        let (tx, rx) = channel();
+        let mut token = 0;
+        unsafe {
+            v.webview()
+                .add_NavigationCompleted(
+                    &webview2_com::NavigationCompletedEventHandler::create(Box::new(
+                        move |_, _| {
+                            let _ = tx.send(());
+                            Ok(())
+                        },
+                    )),
+                    &mut token,
+                )
+                .unwrap();
+        }
+        if !url.is_empty() {
+            v.load_url(url).unwrap();
+        }
+        webview2_com::wait_with_pump(rx).unwrap();
+        unsafe {
+            v.webview().remove_NavigationCompleted(token).unwrap();
+        }
+        let (tx, rx) = channel();
+        v.evaluate_script_with_callback(script, move |s| {
+            let _ = tx.send(s);
+        })
+        .unwrap();
+        webview2_com::wait_with_pump(rx).unwrap()
+    }
+    assert_eq!(
+        probe(
+            &v,
+            "https://fixture.invalid/index.html",
+            "document.documentElement.dataset.loaded==='yes'"
+        ),
+        "true"
+    );
+    let url = format!("chrome-extension://{id}/popup.html");
+    let p = crate::panel::Panel::new(
+        win,
+        v.environment(),
+        crate::Router::new(events.create_proxy(), 1),
+        1,
+        500.,
+        &id,
+        &url,
+        1,
+    )
+    .unwrap();
+    assert_eq!(
+        probe(&p.view, "", "document.title==='Panel'&&!!chrome.runtime.id"),
+        "true"
+    );
 }

@@ -1,0 +1,13 @@
+<!doctype html><meta charset="utf-8"><style>
+*{box-sizing:border-box}body{margin:0;padding:17px 19px;background:#23242b;color:#eeeef6;font:14px 'Segoe UI';user-select:none;--accent:#b9afff}header,div{display:flex;align-items:center;justify-content:space-between}b{font-size:16px}output{color:var(--accent);font-weight:600}input{width:100%;margin:18px 0;accent-color:var(--accent)}button{border:0;border-radius:8px;background:#303139;color:inherit;padding:7px 12px;cursor:pointer}button:hover{background:#444551}small{display:block;color:#b8bac6;margin-top:12px}
+</style><header><b>Громкость вкладки</b><output>100%</output></header>
+<input type="range" min="0" max="600" step="5" value="100" aria-label="Громкость">
+<div><button>0%</button><button>100%</button><button>200%</button><button>400%</button><button>600%</button></div>
+<small>Регулятор Sova · для аудио и видео страницы</small>
+<script>
+const slider=document.querySelector('input'),send=s=>window.ipc.postMessage(s);
+function draw(n,color){if(color)document.body.style.setProperty('--accent',color);slider.value=n;document.querySelector('output').textContent=n+'%'}
+slider.oninput=()=>{draw(slider.value);send('volume '+slider.value)};
+for(const b of document.querySelectorAll('button'))b.onclick=()=>{slider.value=parseInt(b.textContent);slider.oninput()};
+send('ready')
+</script>

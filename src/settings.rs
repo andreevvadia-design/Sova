@@ -2,7 +2,7 @@ use serde_json::{json, Value};
 use std::{fs, path::Path};
 
 pub fn defaults() -> Value {
-    json!({"color":0,"motion":true,"owl3d":true,"tiles":true,"statusLine":true,"newSearch":false,"autoUpdate":true,"eco":true,"block":true,"searchStyle":true})
+    json!({"color":0,"motion":true,"owl3d":true,"tiles":true,"statusLine":true,"newSearch":false,"bookmarkBar":false,"keepHistory":true,"suggestions":true,"autoUpdate":true,"eco":true,"block":true,"searchStyle":true})
 }
 pub fn merge(mut current: Value, patch: &str) -> Value {
     if patch == "reset" {

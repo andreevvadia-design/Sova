@@ -5,7 +5,6 @@ use std::{
     path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
-use tao::event_loop::EventLoopProxy;
 use webview2_com::DownloadStartingEventHandler;
 use windows::core::{Interface, BOOL};
 
@@ -19,6 +18,7 @@ struct State {
     last: String,
 }
 struct Job {
+    private: bool,
     tab: usize,
     op: ICoreWebView2DownloadOperation,
     row: Value,
@@ -155,7 +155,8 @@ impl Downloads {
         &self,
         v: &WebView,
         tab: usize,
-        proxy: EventLoopProxy<Msg>,
+        private: bool,
+        proxy: crate::Router,
     ) -> windows::core::Result<()> {
         let jobs = self.clone();
         unsafe {
@@ -170,7 +171,7 @@ impl Downloads {
  let _=proxy.send_event(Msg::DownloadError);return Ok(())};
  let mut uri=PWSTR::null();op.Uri(&mut uri)?;
  let src=take_pwstr(uri);
- let domain=Url::parse(&src).ok().and_then(|u|u.host_str().map(str::to_string)).unwrap_or_default();
+ let domain=if private{String::from("Приватная вкладка")}else{Url::parse(&src).ok().and_then(|u|u.host_str().map(str::to_string)).unwrap_or_default()};
  args.SetResultFilePath(&HSTRING::from(file.as_path()))?;
  args.SetHandled(true)?;
  let mut state=jobs.0.borrow_mut();let id=state.next;state.next+=1;
@@ -180,7 +181,7 @@ impl Downloads {
  let _=op.add_StateChanged(&webview2_com::StateChangedEventHandler::create(Box::new(move|_,_|{
  let _=changed.send_event(Msg::Transfer);Ok(())
  })),&mut state_token);
- state.jobs.push(Job{tab,op,row,speed:Speed::default(),final_file:FinalFile::default()});
+ state.jobs.push(Job{private,tab,op,row,speed:Speed::default(),final_file:FinalFile::default()});
  let _=proxy.send_event(Msg::Transfer);
  Ok(())
  })),&mut token)?;
@@ -249,7 +250,9 @@ impl Downloads {
                 if label == "failed" {
                     j.row["reason"] = json!(reason.0);
                 }
-                finished.push(j.row.clone());
+                if !j.private {
+                    finished.push(j.row.clone());
+                }
                 false
             }
         });

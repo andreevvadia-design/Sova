@@ -1,0 +1,41 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><style>
+*{box-sizing:border-box}body{margin:0;padding:7px;color:#eeeef6;background:#23242b;font:13px 'Segoe UI',sans-serif;user-select:none;scrollbar-width:thin;scrollbar-color:#555660 transparent}
+button,.zoom{width:100%;display:flex;align-items:center;gap:11px;padding:0 12px;border:0;background:transparent;color:inherit;height:34px;border-radius:9px;font:inherit;cursor:pointer}
+button:hover,button:focus-visible{background:#ffffff10;outline:none}button:disabled{opacity:.42;cursor:default}
+kbd{margin-left:auto;color:#aaaab8;font:12px 'Segoe UI'}hr{border:0;border-top:1px solid #ffffff13;margin:5px 8px}svg{width:17px;height:17px;stroke:currentColor;stroke-width:1.75;fill:none;stroke-linecap:round;stroke-linejoin:round}button:hover svg{color:var(--accent)}
+.zoom{gap:4px;cursor:default;height:38px}.zoom span{margin-right:auto}.zoom button{width:auto;padding:0 10px;justify-content:center;height:30px;background:#ffffff09}.zoom button:hover{background:#ffffff20}#zoomReset{width:58px;color:var(--accent);font-weight:600}
+</style><body><script>
+const send=s=>window.ipc.postMessage(s),body=document.body;
+function row(cmd,label,key,path){
+ const b=document.createElement('button');b.id=cmd;b.innerHTML='<svg viewBox="0 0 24 24"><path d="'+path+'"/></svg><span>'+label+'</span><kbd>'+key+'</kbd>';body.append(b)
+}
+const line=()=>body.append(document.createElement('hr'));
+row('new','Новая вкладка','Ctrl+T','M5 12h14M12 5v14');
+row('window','Новое окно','Ctrl+N','M3 4h18v16H3zM3 9h18');
+row('incognito','Вкладка инкогнито','Ctrl+Shift+N','M2 11h20M6 11l2-7h8l2 7M10 17a3 3 0 1 1-6 0 3 3 0 0 1 6 0M20 17a3 3 0 1 1-6 0 3 3 0 0 1 6 0M10 17h4');
+line();
+row('history','История','Ctrl+H','M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2');
+row('downloads','Загрузки','Ctrl+J','M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4');
+row('bookmarks','Закладки','Ctrl+Shift+O','M6 3h12v18l-6-4-6 4z');
+row('extensionsPage','Расширения','','M4 5h6a3 3 0 1 1 6 0h4v5a3 3 0 1 1 0 6v4H4z');
+line();
+row('restore','Вернуть вкладку','Ctrl+Shift+T','M3 10h12a5 5 0 0 1 0 10H8M9 4l-6 6 6 6');
+row('duplicate','Дублировать вкладку','','M8 8h12v12H8zM4 16V4h12');
+row('pinTab','Закрепить вкладку','','M6 3h12l-2 2v6l3 4H5l3-4V5zM12 15v6');
+line();
+body.insertAdjacentHTML('beforeend','<div class="zoom"><span>Масштаб</span><button id="zoomOut" title="Уменьшить">−</button><button id="zoomReset" title="Сбросить">100%</button><button id="zoomIn" title="Увеличить">+</button></div>');
+row('full','На весь экран','F11','M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5');
+line();
+row('settingsPage','Настройки','','M4 7h6m4 0h6M4 17h10m4 0h2M14 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M18 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0');
+row('exit','Закрыть окно','Alt+F4','M5 5l14 14M19 5 5 19');
+const get=id=>document.getElementById(id);
+function percent(n){get('zoomReset').textContent=n+'%'}
+function init(color,z,pinned,closed,site,duplicate=site){
+ body.style.setProperty('--accent',color);percent(z);get('restore').disabled=!closed;
+ for(const k of ['zoomIn','zoomReset','zoomOut','duplicate'])get(k).disabled=!site;
+ get('duplicate').disabled=!duplicate;if(pinned)get('pinTab').querySelector('span').textContent='Открепить вкладку';
+ send('size 314 '+Math.ceil(body.getBoundingClientRect().height))
+}
+document.onclick=e=>{const b=e.target.closest('button');if(b)send('action '+b.id)};
+send('ready')
+</script></body></html>

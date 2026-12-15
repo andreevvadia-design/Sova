@@ -1,10 +1,9 @@
 use crate::{downloads::Downloads, http, Msg, Tab};
 use std::time::{Duration, Instant};
-use tao::event_loop::EventLoopProxy;
 use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_8;
 use windows::core::{Interface, BOOL};
 use wry::WebViewExtWindows;
-pub fn check(tabs: &mut [Tab], active: usize, downloads: &Downloads, proxy: &EventLoopProxy<Msg>) {
+pub fn check(tabs: &mut [Tab], active: usize, downloads: &Downloads, proxy: &crate::Router) {
     let now = Instant::now();
     for (i, t) in tabs.iter_mut().enumerate() {
         let Some(v) = t.view.as_ref() else { continue };
