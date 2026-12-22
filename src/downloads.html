@@ -16,15 +16,16 @@ body.library #downloads{display:block}body.library main,body.library footer{disp
 .file progress{width:100%;accent-color:var(--accent);height:7px}
 .file .kind{background:#b9afff12;color:var(--accent);font-size:11px;font-weight:600;display:grid;place-items:center;width:45px;height:48px;border-radius:11px}
 #downloads button{font-size:13px;background:#ffffff08;padding:0 12px}
-#downloads button:hover{background:#ffffff18}
+#downloads button:disabled{opacity:.42;cursor:default}
+#downloads button:enabled:hover{background:#ffffff18}
 #downloads .actions{display:flex;flex-wrap:wrap;gap:6px;max-width:42%;justify-content:end}
 #emptyFiles{text-align:center;line-height:1.75;color:#aaaab7;padding:55px 10px}
 #fileNotice{color:var(--accent);padding:8px 0}
 .tab.sleep span{opacity:.63}.tab.sleep span:before{content:'☾ ';color:var(--accent)}
 </style>
 <div id="downloads"><article>
-<div class="row"><h1>Загрузки</h1><div class="row"><button data-transfer="folder">Открыть папку</button><button data-transfer="clear" title="Файлы останутся на диске">Очистить список</button></div></div>
+<div class="row"><h1>Загрузки</h1><div class="row"><button data-transfer="folder">Открыть папку</button><button data-transfer="clear" title="Файлы останутся на диске">Очистить всю историю</button></div></div>
 <input type="search" id="findFile" placeholder="Поиск по имени файла или сайту" autocomplete="off">
-<small>Очистка списка не удаляет файлы с компьютера.</small>
+<small>Удаляются записи за всё время, включая скрытые фильтром. Файлы, активные загрузки и загрузки на паузе сохраняются.</small>
 <div id="fileNotice" role="status"></div><div id="fileList"></div>
 </article></div>

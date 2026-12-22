@@ -33,11 +33,22 @@ function showInstalled(items,message){
  toggle.setAttribute('aria-label',toggle.title);toggle.setAttribute('role','switch');toggle.setAttribute('aria-checked',!!item.enabled);toggle.disabled=!ready;
  toggle.onclick=()=>{toggle.disabled=true;send((item.enabled?'disableExt ':'enableExt ')+item.folder)};
  const buttons=make(card,'div','row actions','');
- 
+ buttons.style.flexWrap='wrap';
+ function page(label,prefix='',style=''){
+   const b=make(buttons,'button',style,label);
+   b.disabled=!item.enabled;
+   b.title=item.enabled?label+' · '+item.name:'Включите расширение';
+   b.onclick=()=>{help.close();setTimeout(()=>launchAt(prefix+item.folder),35)};
+ }
  if(item.launch){
- const open=make(buttons,'button','primary','Открыть');
- if(item.folder==='jghecgabfgfdldnmbfkhmffcabddioke')open.textContent='Громкость Sova';open.disabled=!item.enabled;open.title=item.enabled?'Открыть '+item.name:'Включите расширение';
- open.onclick=()=>{help.close();setTimeout(()=>launchAt(item.folder),35)};
+   if(item.folder==='jghecgabfgfdldnmbfkhmffcabddioke'){
+     page('Громкость Sova','','primary');
+     page('Панель расширения','launch:');
+   }else if(item.launch===item.side)page('Боковая панель','side:','primary');
+   else if(item.launch===item.options)page('Настройки','options:','primary');
+   else page('Открыть','','primary');
+   if(item.options&&item.options!==item.launch)page('Настройки','options:');
+   if(item.side&&item.side!==item.launch&&item.side!==item.options)page('Боковая панель','side:');
  }else make(buttons,'small','','Без панели');
  const detail=make(buttons,'button','','Подробнее');
  const del=make(buttons,'button','danger','Удалить');

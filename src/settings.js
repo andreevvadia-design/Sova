@@ -1,7 +1,10 @@
 const prefs=get('prefs'),palette=['#b9afff','#80d7ff','#80dfbe','#ffb69a','#f2a8d0'];
 let options={};
 function configure(values){
- options=values;document.body.classList.toggle("showStars",!!values.bookmarkBar);
+ const restyle=options.searchStyle!==values.searchStyle;
+ options=values;
+ if(restyle&&previous&&document.activeElement!==get('bar'))showAddress(previous);
+ document.body.classList.toggle("showStars",!!values.bookmarkBar);
  document.documentElement.style.setProperty('--accent',palette[values.color]);
  for(const [index,el] of [...get('palette').children].entries())el.setAttribute('aria-pressed',index===values.color);
  for(const el of prefs.querySelectorAll('input'))el.checked=values[el.id];

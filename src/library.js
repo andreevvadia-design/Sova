@@ -13,10 +13,11 @@ const shelf=(()=>{
    if(!matches.length)element(list,'div','blank',q?'Ничего не найдено':kind==='history'?'Здесь появятся посещённые сайты':'Чтобы добавить страницу, нажмите звёздочку в адресной строке или Ctrl + D');
    for(const r of matches.slice(0,limit)){
      const line=element(list,'div','entry',''),open=element(line,'button','openEntry','');
-     open.title=r.url;open.onclick=()=>send('go '+r.url);
+     const info=searchInfo(r.url);
+     open.title=info?.caption||r.url;open.onclick=()=>send('go '+r.url);
      let host;try{host=new URL(r.url).hostname.replace(/^www\./,'')}catch{host=''}
-     element(open,'i','',host.charAt(0).toUpperCase());
-     const desc=element(open,'span','','');element(desc,'b','',r.title);element(desc,'small','',r.url);
+     element(open,'i','',info?'S':host.charAt(0).toUpperCase());
+     const desc=element(open,'span','','');element(desc,'b','',libraryTitle(r,info));element(desc,'small','',info?info.mode+' Sova':r.url);
      if(kind==='history')element(line,'time','',new Date(r.time).toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short'}));
      else{
        const edit=element(line,'button','','Изменить');
@@ -95,10 +96,15 @@ function arrangeTab(el,j,row){
  el.dragValue=row[7]?'sova-tab:'+row[7]+' '+row[8]:null;
  el.oncontextmenu=e=>{e.preventDefault();send('select '+j);send('flyout '+Math.max(320,e.clientX+265)+' menu')};
 }
+function libraryTitle(r,info){
+ if(!info)return r.title;
+ if(!r.title||r.title===r.url)return info.query||info.mode+' Sova';
+ return r.title.replace(/\s+[-–—]\s+(?:Поиск в Google|Google(?: Search| Поиск| Картинки| Images)?)$/i,'').replace(/^(?:Google|Google Search|Поиск в Google)$/i,'Поиск Sova')
+}
 function paintStars(rows){
  const list=get('starItems');list.replaceChildren();
  for(const r of rows){
-   const b=document.createElement('button');b.textContent=r.title;b.title=r.url;b.draggable=true;b.ondragstart=e=>{e.dataTransfer.setData('text/uri-list',r.url);e.dataTransfer.setData('text/plain',r.url)};b.onclick=()=>send('go '+r.url);list.append(b)
+   const b=document.createElement('button');const info=searchInfo(r.url);b.textContent=libraryTitle(r,info);b.title=info?.caption||r.url;b.draggable=true;b.ondragstart=e=>{e.dataTransfer.setData('text/uri-list',r.url);e.dataTransfer.setData('text/plain',r.url)};b.onclick=()=>send('go '+r.url);list.append(b)
  }
 }
 get('starItems').onwheel=e=>{get('starItems').scrollLeft+=e.deltaY};

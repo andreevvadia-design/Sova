@@ -98,10 +98,10 @@ fn address(input: &str, adult: bool) -> String {
         return direct;
     }
     let s = input.trim();
-    let mut u = Url::parse("https://duckduckgo.com/").unwrap();
+    let mut u = Url::parse("https://www.google.com/search").unwrap();
     u.query_pairs_mut().append_pair("q", s);
     if adult {
-        u.query_pairs_mut().append_pair("kp", "-2");
+        u.query_pairs_mut().append_pair("safe", "off");
     }
     u.into()
 }
@@ -118,6 +118,9 @@ enum Msg {
     PlayerFullscreen(usize, bool),
     Tick,
     Transfer,
+    ForgetDownload(Option<u64>),
+    HistoryChanged(bool),
+    ClearFailed,
     DownloadError,
     Sleep(usize, Instant, String),
     Ui(String),
@@ -129,6 +132,7 @@ enum Msg {
     Youtube(usize),
     Hit,
     Manager(String),
+    RefreshExtensions,
     VolumeStatus(u64, u32, String),
     Panel(u64, String),
     Package(Result<store::Package, String>),
@@ -226,6 +230,11 @@ fn shell_html() -> String {
         .replace("/*MANAGE_JS*/", include_str!("manage.js"))
         .replace("/*OWL*/", include_str!("owl.js"))
         .replace("/*EXTRA*/", include_str!("extra.js"))
+        .replace(
+            "SEARCH_ORIGINS",
+            &json!(appearance::SEARCH_ORIGINS).to_string(),
+        )
+        .replace("SEARCH_PATHS", &json!(appearance::SEARCH_PATHS).to_string())
         .replace("ICON64", include_str!("icon.txt"))
 }
 
@@ -287,6 +296,20 @@ fn main() {
         *flow = ControlFlow::Wait;
         let (dest, ev) = match event {
             Event::UserEvent(Msg::Routed(dest, msg)) => match *msg {
+                Msg::HistoryChanged(clear_all) => {
+                    for (_, _, run) in windows.values_mut() {
+                        run(Event::UserEvent(Msg::HistoryChanged(clear_all)), flow)
+                    }
+                    return;
+                }
+                Msg::Manager(message) if !message.is_empty() => {
+                    for (&other, (_, _, run)) in windows.iter_mut() {
+                        if other != dest {
+                            run(Event::UserEvent(Msg::RefreshExtensions), flow)
+                        }
+                    }
+                    (dest, Event::UserEvent(Msg::Manager(message)))
+                }
                 Msg::NewWindow => {
                     last += 1;
                     windows.insert(
@@ -579,8 +602,12 @@ fn build_window(
                     }
                     Msg::Transfer | Msg::Tick => {
                         lib.flush(&tabs, false);
-                        if downloads.running() {
+                        let jobs = downloads.active_count();
+                        if jobs > 0 {
                             downloads.update(&ui, false);
+                            if downloads.active_count() != jobs {
+                                let _ = proxy.send_event(Msg::HistoryChanged(false));
+                            }
                             if let Some(p) = fly.as_ref().filter(|p| p.key == ":") {
                                 downloads.preview(p, &prefs["color"]);
                             }
@@ -602,6 +629,59 @@ fn build_window(
                         {
                             t.view = None
                         }
+                    }
+                    Msg::ForgetDownload(id) => {
+                        downloads.update(&ui, true);
+                        if downloads.forget(id).is_err() {
+                            let _ = ui.evaluate_script(
+                                "downloadNotice('Не удалось сохранить изменения истории загрузок')",
+                            );
+                            let _ = proxy.send_event(Msg::Ui("downloads".into()));
+                            return;
+                        }
+                        let _ = proxy.send_event(Msg::HistoryChanged(id.is_none()));
+                        if id.is_none() {
+                            // The shell can be running in its own profile. Clear the site profile.
+                            if separate
+                                && host.is_none()
+                                && !tabs.iter().any(|t| t.normal_view().is_some())
+                            {
+                                host = manager.start_host(&mut profile, &win, eco_start);
+                                attached = host.is_some();
+                            }
+                            let view = if separate {
+                                tabs.iter().find_map(Tab::normal_view).or(host.as_ref())
+                            } else {
+                                Some(&ui)
+                            };
+                            let notify = proxy.clone();
+                            if !view.is_some_and(|v| {
+                                downloads::clear_native(v, move |ok| {
+                                    if !ok {
+                                        let _ = notify.send_event(Msg::ClearFailed);
+                                    }
+                                })
+                                .is_ok()
+                            }) {
+                                let _ = proxy.send_event(Msg::ClearFailed);
+                            }
+                        }
+                        return;
+                    }
+                    Msg::HistoryChanged(clear_all) => {
+                        if clear_all {
+                            let _ = ui.evaluate_script("historyCleared()");
+                        }
+                        downloads.update(&ui, true);
+                        if let Some(p) = fly.as_ref().filter(|p| p.key == ":") {
+                            downloads.preview(p, &prefs["color"]);
+                        }
+                        return;
+                    }
+                    Msg::ClearFailed => {
+                        let _=ui.evaluate_script("downloadNotice('Список Sova очищен. Не удалось очистить журнал загрузок WebView2.')");
+                        let _ = proxy.send_event(Msg::Ui("downloads".into()));
+                        return;
                     }
                     Msg::DownloadError => {
                         let _=ui.evaluate_script("downloadNotice('Не удалось выбрать путь для сохранения. Проверьте папку загрузок.')");
@@ -719,7 +799,17 @@ fn build_window(
                             }
                             "fileAction" if current.key == ":" => {
                                 let (action, id) = key.split_once(' ').unwrap_or((key, "0"));
-                                downloads.command(action, id.parse().unwrap_or(0), &ui);
+                                match action {
+                                    "clear" => {
+                                        let _ = proxy.send_event(Msg::ForgetDownload(None));
+                                    }
+                                    "forget" => {
+                                        if let Ok(id) = id.parse() {
+                                            let _ = proxy.send_event(Msg::ForgetDownload(Some(id)));
+                                        }
+                                    }
+                                    _ => downloads.command(action, id.parse().unwrap_or(0), &ui),
+                                }
                                 downloads.preview(current, &prefs["color"]);
                             }
                             "ready" => {
@@ -758,6 +848,19 @@ fn build_window(
                                 }
                             }
                             _ => {}
+                        }
+                        return;
+                    }
+                    Msg::RefreshExtensions => {
+                        let view = if !separate {
+                            Some(&ui)
+                        } else {
+                            tabs.iter().find_map(Tab::normal_view).or(host.as_ref())
+                        };
+                        if let Some(v) = view {
+                            let _ = manager.sync(v, false);
+                        } else {
+                            panel::update(&ui, fly.as_ref(), &manager, &pins, &prefs["color"]);
                         }
                         return;
                     }
@@ -1133,7 +1236,17 @@ fn build_window(
 
                             "transfer" => {
                                 let (action, id) = arg.split_once(' ').unwrap_or((arg, "0"));
-                                downloads.command(action, id.parse().unwrap_or(0), &ui);
+                                match action {
+                                    "clear" => {
+                                        let _ = proxy.send_event(Msg::ForgetDownload(None));
+                                    }
+                                    "forget" => {
+                                        if let Ok(id) = id.parse() {
+                                            let _ = proxy.send_event(Msg::ForgetDownload(Some(id)));
+                                        }
+                                    }
+                                    _ => downloads.command(action, id.parse().unwrap_or(0), &ui),
+                                }
                                 return;
                             }
                             "downloads" => {
@@ -1160,7 +1273,12 @@ fn build_window(
                                     arg.split_once(' ').unwrap_or(("0", ""))
                                 };
                                 let Ok(x) = pos.parse::<u32>() else { return };
-                                if fly.as_ref().is_some_and(|f| f.key == key) {
+                                if fly.as_ref().is_some_and(|f| {
+                                    f.key == key
+                                        || f.key.split_once(':').is_some_and(|(_, folder)| {
+                                            !folder.is_empty() && folder == key
+                                        })
+                                }) {
                                     fly = None;
                                     let _ = ui.evaluate_script("markTools('')");
                                     return;
@@ -1209,25 +1327,47 @@ fn build_window(
                                     host = manager.start_host(&mut profile, &win, eco_start);
                                     attached = host.is_some();
                                 }
-                                if key != "*"
+                                let (page, folder) = match key.split_once(':') {
+                                    Some((p @ ("options" | "side" | "launch"), folder)) => {
+                                        (p, folder)
+                                    }
+                                    _ => ("launch", key),
+                                };
+                                if folder != "*"
                                     && attached
-                                    && !manager.resolved(key)
-                                    && ext.join(key).join("manifest.json").is_file()
+                                    && !manager.resolved(folder)
+                                    && ext.join(folder).join("manifest.json").is_file()
                                 {
-                                    pending_launch = Some((key.to_owned(), s.clone()));
+                                    pending_launch = Some((folder.to_owned(), s.clone()));
                                     return;
                                 }
                                 let items = manager.list();
                                 let rows = items.as_array().unwrap();
-                                let url = rows
+                                let extension = rows
                                     .iter()
-                                    .find(|r| r["folder"] == key && r["enabled"] == true)
-                                    .and_then(|r| r["launch"].as_str())
-                                    .unwrap_or("");
+                                    .find(|r| r["folder"] == folder && r["enabled"] == true);
+                                let url = extension.and_then(|r| r[page].as_str()).unwrap_or("");
                                 if key != "*" && url.is_empty() {
                                     let _ = ui.evaluate_script("quickManage('',false)");
                                     return;
                                 }
+                                let page_key;
+                                let key = if page == "launch"
+                                    && key == folder
+                                    && key != "*"
+                                    && key != panel::VOLUME
+                                {
+                                    if let Some(kind) = extension.and_then(|r| {
+                                        ["options", "side"].into_iter().find(|k| r[*k] == url)
+                                    }) {
+                                        page_key = format!("{kind}:{folder}");
+                                        page_key.as_str()
+                                    } else {
+                                        key
+                                    }
+                                } else {
+                                    key
+                                };
                                 let env = if key == "*" || key == panel::VOLUME {
                                     ui.environment()
                                 } else {
@@ -1251,6 +1391,10 @@ fn build_window(
                                     fly = Some(p);
                                     let _ =
                                         ui.evaluate_script(&format!("markTools({})", json!(key)));
+                                } else {
+                                    let _ = ui.evaluate_script(
+                                        "shelf.error('Не удалось открыть панель расширения')",
+                                    );
                                 }
                                 return;
                             }
@@ -1774,11 +1918,14 @@ fn domains() {
 fn search() {
     assert_eq!(
         address("test", true),
-        "https://duckduckgo.com/?q=test&kp=-2"
+        "https://www.google.com/search?q=test&safe=off"
     );
     assert_eq!(address("https://example.org", true), "https://example.org");
     assert_eq!(address("example.org", false), "https://example.org");
-    assert_eq!(address("a & b", false), "https://duckduckgo.com/?q=a+%26+b");
+    assert_eq!(
+        address("a & b", false),
+        "https://www.google.com/search?q=a+%26+b"
+    );
     assert_eq!(
         Url::parse(&address("сова 67", false))
             .unwrap()

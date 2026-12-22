@@ -18,7 +18,7 @@ use url::Url;
 pub const HOME: &str = "https://chromewebstore.google.com/category/extensions?hl=ru";
 type Result<T> = std::result::Result<T, String>;
 const INVALID: &str = "Не удалось подтвердить подпись CRX3 или ID расширения.";
-fn valid(s: &str) -> bool {
+pub(crate) fn valid(s: &str) -> bool {
     s.len() == 32 && s.bytes().all(|x| (b'a'..=b'p').contains(&x))
 }
 pub fn id(s: &str) -> Option<String> {
@@ -135,7 +135,7 @@ impl Package {
         fs::rename(self.stage.path(), dest).map_err(|_| "Не удалось сохранить расширение.".into())
     }
 }
-fn unpack(data: &[u8], id: &str, root: &Path) -> Result<Package> {
+pub(crate) fn unpack(data: &[u8], id: &str, root: &Path) -> Result<Package> {
     let (bytes, key) = verify(data, id).ok_or(INVALID)?;
     let bad = "Повреждённый или слишком большой архив.";
     let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|_| bad)?;
@@ -183,7 +183,7 @@ fn unpack(data: &[u8], id: &str, root: &Path) -> Result<Package> {
     }
     m["key"] = json!(key);
     fs::write(path, m.to_string()).map_err(|_| bad)?;
-    let info = summary(stage.path(), id).ok_or(bad)?;
+    let info = summary(stage.path(), id, &m).ok_or(bad)?;
     Ok(Package {
         info,
         id: id.into(),
@@ -214,7 +214,7 @@ pub fn download(root: PathBuf, id: String) -> Result<Package> {
         .map_err(|_| "Не удалось запустить curl.exe")?;
     if !out.status.success() || out.stdout.is_empty() {
         return Err(
-            "Google не вернул пакет. Проверьте подключение и доступность расширения (до 50 МБ)."
+            "Магазин не вернул пакет. Проверьте подключение и доступность расширения (до 50 МБ)."
                 .into(),
         );
     }
@@ -248,8 +248,7 @@ fn sample() {
     assert!(temp.path().join(k).join("manifest.json").is_file());
 }
 
-pub fn summary(folder: &Path, id: &str) -> Option<Value> {
-    let m: Value = serde_json::from_slice(&fs::read(folder.join("manifest.json")).ok()?).ok()?;
+pub fn summary(folder: &Path, id: &str, m: &Value) -> Option<Value> {
     let mut name = m["name"].as_str()?.to_owned();
     if let Some(code) = name
         .strip_prefix("__MSG_")

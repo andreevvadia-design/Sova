@@ -65,7 +65,15 @@ fn offline_window_transfer() {
         .build_as_child(&win)
         .unwrap();
     check_shell(&shell);
+    let (tx, rx) = std::sync::mpsc::channel();
+    downloads::clear_native(&shell, move |ok| {
+        let _ = tx.send(ok);
+    })
+    .unwrap();
+    assert!(webview2_com::wait_with_pump(rx).unwrap());
     crate::manager::smoke(&win, &events, dir.path());
+    shell.set_bounds(rect(1280., 850., 0.)).unwrap();
+    appearance::smoke(&shell);
     if std::env::var_os("SOVA_YOUTUBE_SMOKE").is_some() {
         youtube::smoke(&win, &events, dir.path());
     }
@@ -108,6 +116,20 @@ fn check_shell(v: &WebView) {
         r#"(()=>{try{
         configure({color:0,motion:false,owl3d:false,tiles:true,statusLine:true});
         const draw=(url,incog=false)=>render([['Test',url,3,false,false,incog,true]],0,true,0,false);
+        const searchURL='https://www.google.com/search?q=hello+world';
+        draw(searchURL);
+        const bar=get('bar');
+        if(bar.value!=='Поиск · hello world')return 'search display';
+        bar.focus();if(bar.value!==searchURL)return 'url copy';
+        bar.blur();if(bar.value!=='Поиск · hello world')return 'query restore';
+        if(searchInfo('https://accounts.google.com/')||searchInfo('https://www.google.com.evil.example/search?q=hello')||searchInfo('https://abc@www.google.com/search?q=hello'))return 'origin';
+        if(searchInfo(searchURL+'&udm=50')?.mode!=='Режим ИИ')return 'ai caption';
+        if(/google|гугл/i.test(get('prefs').textContent))return 'settings brand';
+        if(libraryTitle({title:'Example - Google Search',url:searchURL},searchInfo(searchURL))!=='Example')return 'library brand';
+        if(searchInfo('https://www.google.com/webhp')?.caption!=='Поиск Sova')return 'home';
+        configure({color:0,motion:false,owl3d:false,tiles:true,statusLine:true,searchStyle:false});
+        if(bar.value!==searchURL)return 'disabled style';
+        configure({color:0,motion:false,owl3d:false,tiles:true,statusLine:true,searchStyle:true});
         draw('https://example.org/');paintStars([{title:'Sample',url:'https://example.org/'}]);if(get('starItems').children.length!==1)return 'bar';
         if(get('star').hidden||get('star').getAttribute('aria-pressed')!=='true')return 'star';
         draw('sova://bookmarks');shelf.draw('bookmarks',[{url:'https://example.org',title:'Example',time:1}]);
@@ -115,6 +137,13 @@ fn check_shell(v: &WebView) {
         draw('sova://history');shelf.draw('history',[{url:'https://example.org',title:'Example',time:1}]);
         if(!document.querySelector('#entries time'))return 'time';
         draw('sova://downloads');if(getComputedStyle(get('downloads')).display==='none')return 'files';
+        const clear=document.querySelector('[data-transfer="clear"]');
+        showDownloads([{id:1,state:'done',name:'file.txt',path:'',source:'site',bytes:12,total:12,time:0}]);
+        get('findFile').value='missing';paintFiles();if(clear.disabled)return 'hidden download';
+        historyCleared();showDownloads([]);if(!clear.disabled||get('findFile').value)return 'clear downloads';
+        showInstalled([{name:'Example',folder:'example',enabled:true,version:'1',launch:'popup',options:'options',side:'side',permissions:[],optional:[]}],'');
+        const controls=get('manageList').textContent;
+        if(!controls.includes('Настройки')||!controls.includes('Боковая панель'))return 'extension controls';
         draw('',true);if(getComputedStyle(get('privateMark')).display==='none')return 'private';
         draw('');
         render([['Test','',4,false,false,false,false]],0,true,0,false);
@@ -147,6 +176,11 @@ fn check_shell(v: &WebView) {
     );
     run(v,"<video></video>",&format!("{};(()=>{{const v=document.querySelector('video');v.volume=0.8;window.__sovaVolume(25);if(v.volume!==0.25)return false;window.__sovaVolume(100);return Math.abs(v.volume-0.8)<0.001}})()",include_str!("volume.js")));
     run(v,"<audio src='data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQQAAACAgICA'></audio>",&format!("{};(()=>{{let gain;const original=AudioContext.prototype.createGain;AudioContext.prototype.createGain=function(){{gain=original.call(this);return gain}};if(window.__sovaVolume(200)!=='boost'||gain.gain.value!==2)return false;window.__sovaVolume(100);return gain.gain.value===1}})()",include_str!("volume.js")));
+    run(
+        v,
+        include_str!("recent.html"),
+        r#"(()=>{draw([], 'red', true);if(clearHistory.disabled)return false;draw([], 'red',false);return clearHistory.disabled})()"#,
+    );
     let fixture = format!(
         r#"<!doctype html><body>
     <ytd-rich-item-renderer id="promo"><ytd-ad-slot-renderer>Ad</ytd-ad-slot-renderer></ytd-rich-item-renderer>

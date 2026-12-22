@@ -9,8 +9,9 @@ function toolbar(data){
  }
 }
 function anchor(b){return Math.round(b.getBoundingClientRect().right)}
+function toolFolder(key){return key.replace(/^(options|side|launch):/,'')}
 function launchAt(folder,source){
- const b=source||[...pinned.children].find(el=>el.dataset.folder===folder)||get('ext');
+ const b=source||[...pinned.children].find(el=>el.dataset.folder===toolFolder(folder))||get('ext');
  send('flyout '+anchor(b)+' '+folder)
 }
 function quickManage(folder,add){
@@ -18,7 +19,7 @@ function quickManage(folder,add){
  if(!add&&folder)window.jumpTo=folder;
 }
 get('ext').onclick=()=>send('quick '+anchor(get('ext')));
-function markTools(folder){get('more').classList.toggle('lit',folder==='menu');
+function markTools(folder){folder=toolFolder(folder);get('more').classList.toggle('lit',folder==='menu');
  const button=get('downloadsButton');
  button.classList.toggle('lit',folder===':');
  button.setAttribute('aria-expanded',folder===':');

@@ -8,7 +8,9 @@ header,article,button{display:flex;align-items:center}
 header{flex:none;height:53px;padding:0 12px 0 19px;font-size:16px;font-weight:600}
 header span{flex:1}
 button{justify-content:center;width:32px;height:32px;border:0;background:none;color:#c4c5d0;border-radius:50%;cursor:pointer;font:inherit;transition:background .14s,color .14s}
-button:hover{background:#ffffff12;color:white}
+button:disabled{opacity:.35;cursor:default}
+button:enabled:hover{background:#ffffff12;color:white}
+header button:first-of-type:enabled:hover{color:#ffa293;background:#ff887516}
 button:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
 svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
 main{flex:1;overflow:auto;scrollbar-width:thin;color-scheme:dark;padding:0 7px}
@@ -31,7 +33,7 @@ main:empty:before{content:"Пока нет загрузок";height:100%;display
 <button id="all">Показать все загрузки<svg viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
 <script>
 const send=s=>window.ipc.postMessage(s),list=document.querySelector('main'),head=document.querySelector('header');
-const paths={folder:'M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 10h18',close:'M6 6l12 12M6 18 18 6',pause:'M8 5v14M16 5v14',resume:'M7 4v16l12-8Z'};
+const paths={clear:'M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',folder:'M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 10h18',close:'M6 6l12 12M6 18 18 6',pause:'M8 5v14M16 5v14',resume:'M7 4v16l12-8Z'};
 function add(parent,tag,text=''){
  const el=document.createElement(tag);el.textContent=text;parent.append(el);return el
 }
@@ -40,6 +42,8 @@ function button(parent,label,icon,msg){
  b.innerHTML='<svg viewBox="0 0 24 24"><path d="'+paths[icon]+'"/></svg>';
  b.onclick=()=>send(msg)
 }
+button(head,'Очистить всю историю загрузок за всё время. Файлы останутся на диске','clear','fileAction clear');
+const clearHistory=head.lastElementChild;
 button(head,'Открыть папку загрузок','folder','fileAction folder');
 button(head,'Закрыть','close','dismiss');
 document.getElementById('all').onclick=()=>send('allFiles');
@@ -49,7 +53,8 @@ function size(n){
  return (n/1024**i).toLocaleString('ru',{maximumFractionDigits:1})+' '+['Б','КБ','МБ','ГБ'][i]
 }
 let count=-1;
-function draw(rows,color){
+function draw(rows,color,canClear){
+ clearHistory.disabled=!canClear;
  if(count!==rows.length){count=rows.length;send('size 378 '+(count?101+68*count:200))}
  document.body.style.setProperty('--accent',color);
  for(const el of [...list.children])if(!rows.some(r=>el.id==='r'+r.id))el.remove();

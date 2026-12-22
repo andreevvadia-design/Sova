@@ -2,7 +2,7 @@ use crate::{store, Msg};
 use serde_json::{json, Value};
 use std::{
     cell::RefCell,
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs,
     path::{Path, PathBuf},
     rc::Rc,
@@ -19,6 +19,7 @@ use wry::{WebView, WebViewBuilderExtWindows, WebViewExtWindows};
 pub struct Manager {
     root: PathBuf,
     items: Rc<RefCell<BTreeMap<String, ICoreWebView2BrowserExtension>>>,
+    pending: Rc<RefCell<BTreeSet<String>>>,
     errors: Rc<RefCell<BTreeMap<String, String>>>,
     proxy: crate::Router,
 }
@@ -56,6 +57,7 @@ impl Manager {
             root,
             proxy,
             items: Default::default(),
+            pending: Default::default(),
             errors: Default::default(),
         }
     }
@@ -81,14 +83,24 @@ impl Manager {
         let _ = self.proxy.send_event(Msg::Manager(text.to_string()));
     }
     fn failed(&self, key: &str) {
+        self.pending.borrow_mut().remove(key);
         self.errors
             .borrow_mut()
             .insert(key.into(), "WebView2 не подключил расширение".into());
         self.notify("");
     }
     pub fn attach(&self, v: &WebView) -> windows::core::Result<()> {
-        self.items.borrow_mut().clear();
-        self.errors.borrow_mut().clear();
+        self.sync(v, true)
+    }
+    // Other windows refresh their handles after a profile change, without
+    // starting another installation or emitting another change notification.
+    pub fn sync(&self, v: &WebView, install: bool) -> windows::core::Result<()> {
+        self.items
+            .borrow_mut()
+            .retain(|key, _| self.root.join(key).join("manifest.json").is_file());
+        if install {
+            self.errors.borrow_mut().clear();
+        }
         let this = self.clone();
         unsafe {
             let profile = v
@@ -112,7 +124,11 @@ impl Manager {
                     }
                     for (key, dir) in dirs(&this.root) {
                         if let Some(found) = known.remove(&key) {
+                            this.errors.borrow_mut().remove(&key);
                             this.items.borrow_mut().insert(key, found);
+                            continue;
+                        }
+                        if !install || !this.pending.borrow_mut().insert(key.clone()) {
                             continue;
                         }
                         let handler = this.clone();
@@ -122,6 +138,8 @@ impl Manager {
                             &ProfileAddBrowserExtensionCompletedHandler::create(Box::new(
                                 move |result, entry| {
                                     if let (Ok(()), Some(e)) = (result, entry) {
+                                        handler.pending.borrow_mut().remove(&folder);
+                                        handler.errors.borrow_mut().remove(&folder);
                                         handler.items.borrow_mut().insert(folder.clone(), e);
                                         handler.notify(
                                             "Расширение подключено. Обновите открытые сайты.",
@@ -146,7 +164,11 @@ impl Manager {
     pub fn list(&self) -> Value {
         let mut rows = Vec::new();
         for (key, path) in dirs(&self.root) {
-            let mut data = store::summary(&path, &key).unwrap_or_else(
+            let manifest: Value = fs::read(path.join("manifest.json"))
+                .ok()
+                .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+                .unwrap_or_default();
+            let mut data = store::summary(&path, &key, &manifest).unwrap_or_else(
                 || json!({"name":key,"version":"?","permissions":[],"optional":[]}),
             );
             data["folder"] = json!(key);
@@ -170,22 +192,14 @@ impl Manager {
                 data["error"] = json!(error)
             }
 
+            data["icon"] = json!(icon(&path, &manifest));
             if let Some(id) = data["id"].as_str().map(str::to_owned) {
-                if let Ok(m) = serde_json::from_slice(
-                    &fs::read(path.join("manifest.json")).unwrap_or_default(),
-                ) {
-                    data["icon"] = json!(icon(&path, &m));
-                    data["launch"] = json!(launch_url(&m, &id));
-                }
+                data["launch"] = json!(launch_url(&manifest, &id));
+                data["options"] = json!(options_url(&manifest, &id));
+                data["side"] = json!(side_url(&manifest, &id));
             }
-            // Only the toolbar uses this placeholder. Launch requires a live extension.
             if !self.resolved(&key) {
-                if let Ok(m) = serde_json::from_slice(
-                    &fs::read(path.join("manifest.json")).unwrap_or_default(),
-                ) {
-                    data["preview"] = json!(launch_url(&m, &key).is_some());
-                    data["icon"] = json!(icon(&path, &m));
-                }
+                data["preview"] = json!(data["launch"].is_string());
             }
             rows.push(data)
         }
@@ -267,16 +281,29 @@ fn archive_only_selected() {
     assert_eq!(dirs(&tmp.path().join("RemovedExtensions")).len(), 1);
 }
 fn launch_url(m: &Value, id: &str) -> Option<String> {
-    if id.len() != 32 || !id.bytes().all(|x| (b'a'..=b'p').contains(&x)) {
+    local_page(
+        id,
+        &[
+            &m["action"]["default_popup"],
+            &m["browser_action"]["default_popup"],
+            &m["page_action"]["default_popup"],
+        ],
+    )
+    .or_else(|| side_url(m, id))
+    .or_else(|| options_url(m, id))
+}
+fn options_url(m: &Value, id: &str) -> Option<String> {
+    local_page(id, &[&m["options_ui"]["page"], &m["options_page"]])
+}
+fn side_url(m: &Value, id: &str) -> Option<String> {
+    local_page(id, &[&m["side_panel"]["default_path"]])
+}
+fn local_page(id: &str, paths: &[&Value]) -> Option<String> {
+    if !store::valid(id) {
         return None;
     }
     let base = url::Url::parse(&format!("chrome-extension://{id}/")).ok()?;
-    for v in [
-        &m["action"]["default_popup"],
-        &m["browser_action"]["default_popup"],
-        &m["options_ui"]["page"],
-        &m["options_page"],
-    ] {
+    for v in paths {
         if let Some(path) = v.as_str().filter(|s| !s.trim().is_empty()) {
             if let Ok(dest) = base.join(path) {
                 if dest.scheme() == base.scheme()
@@ -291,6 +318,31 @@ fn launch_url(m: &Value, id: &str) -> Option<String> {
         }
     }
     None
+}
+#[test]
+fn extension_pages() {
+    let id = "a".repeat(32);
+    let m = json!({"action":{"default_popup":"popup.html"},"options_ui":{"page":"settings.html"},"side_panel":{"default_path":"side.html"}});
+    assert!(launch_url(&m, &id).unwrap().ends_with("/popup.html"));
+    assert!(options_url(&m, &id).unwrap().ends_with("/settings.html"));
+    assert!(side_url(&m, &id).unwrap().ends_with("/side.html"));
+    assert!(
+        launch_url(&json!({"page_action":{"default_popup":"page.html"}}), &id)
+            .unwrap()
+            .ends_with("/page.html")
+    );
+    assert!(
+        launch_url(&json!({"side_panel":{"default_path":"side.html"}}), &id)
+            .unwrap()
+            .ends_with("/side.html")
+    );
+    assert!(options_url(&json!({"options_page":"https://example.org"}), &id).is_none());
+    assert!(side_url(
+        &json!({"side_panel":{"default_path":"//other/page.html"}}),
+        &id
+    )
+    .is_none());
+    assert!(launch_url(&m, "bad-id").is_none());
 }
 #[test]
 fn launch_only_local_ui() {
@@ -314,7 +366,12 @@ fn launch_only_local_ui() {
 fn icon(dir: &Path, m: &Value) -> Option<String> {
     use base64::{engine::general_purpose::STANDARD, Engine};
     let root = dir.canonicalize().ok()?;
-    for icons in [&m["action"]["default_icon"], &m["icons"]] {
+    for icons in [
+        &m["action"]["default_icon"],
+        &m["browser_action"]["default_icon"],
+        &m["page_action"]["default_icon"],
+        &m["icons"],
+    ] {
         let paths = ["32", "38", "48", "24", "19", "16", "64", "128"]
             .into_iter()
             .filter_map(|s| icons[s].as_str())
@@ -395,29 +452,9 @@ pub fn smoke(win: &tao::window::Window, events: &tao::event_loop::EventLoop<Msg>
     }
     let id = webview2_com::wait_with_pump(rx).unwrap();
     assert_eq!(id.len(), 32);
-    fn probe(v: &WebView, url: &str, script: &str) -> String {
-        let (tx, rx) = channel();
-        let mut token = 0;
-        unsafe {
-            v.webview()
-                .add_NavigationCompleted(
-                    &webview2_com::NavigationCompletedEventHandler::create(Box::new(
-                        move |_, _| {
-                            let _ = tx.send(());
-                            Ok(())
-                        },
-                    )),
-                    &mut token,
-                )
-                .unwrap();
-        }
-        if !url.is_empty() {
-            v.load_url(url).unwrap();
-        }
-        webview2_com::wait_with_pump(rx).unwrap();
-        unsafe {
-            v.webview().remove_NavigationCompleted(token).unwrap();
-        }
+    // A cached extension page can finish navigating before Panel::new returns.
+    // Wait for the actual document and runtime instead of a potentially missed event.
+    fn inspect(v: &WebView, script: &str) -> String {
         let (tx, rx) = channel();
         v.evaluate_script_with_callback(script, move |s| {
             let _ = tx.send(s);
@@ -425,28 +462,101 @@ pub fn smoke(win: &tao::window::Window, events: &tao::event_loop::EventLoop<Msg>
         .unwrap();
         webview2_com::wait_with_pump(rx).unwrap()
     }
-    assert_eq!(
-        probe(
-            &v,
-            "https://fixture.invalid/index.html",
-            "document.documentElement.dataset.loaded==='yes'"
-        ),
-        "true"
+    fn wait_for(mut ready: impl FnMut() -> bool, message: &str) {
+        let start = std::time::Instant::now();
+        while !ready() {
+            assert!(
+                start.elapsed() < std::time::Duration::from_secs(15),
+                "{message}"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    }
+    v.load_url("https://fixture.invalid/index.html").unwrap();
+    wait_for(
+        || inspect(&v, "document.documentElement?.dataset.loaded==='yes'") == "true",
+        "No content script in fixture",
     );
+    let router = crate::Router::new(events.create_proxy(), 1);
+    let open = |key: &str, url: &str| {
+        crate::panel::Panel::new(win, v.environment(), router.clone(), 1, 500., key, url, 1)
+            .unwrap()
+    };
     let url = format!("chrome-extension://{id}/popup.html");
-    let p = crate::panel::Panel::new(
-        win,
-        v.environment(),
-        crate::Router::new(events.create_proxy(), 1),
-        1,
-        500.,
-        &id,
-        &url,
-        1,
-    )
-    .unwrap();
-    assert_eq!(
-        probe(&p.view, "", "document.title==='Panel'&&!!chrome.runtime.id"),
-        "true"
-    );
+    for key in [id.clone(), format!("options:{id}"), format!("side:{id}")] {
+        let p = open(&key, &url);
+        wait_for(
+            || inspect(&p.view, "document.title==='Panel'&&!!chrome.runtime?.id") == "true",
+            "Extension panel did not open",
+        );
+    }
+    if std::env::var_os("SOVA_READER_SMOKE").is_some() {
+        let reader = "eimadpbcbfnmbkopoojfekhnkhdbieeh";
+        let dir = root.join("Extensions");
+        fs::create_dir_all(&dir).unwrap();
+        let crx =
+            fs::read(".tools/check.crx").expect("Dark Reader test fixture in .tools/check.crx");
+        store::unpack(&crx, reader, &dir)
+            .unwrap()
+            .install(&dir)
+            .unwrap();
+        let manager = Manager::new(dir.clone(), router.clone());
+        manager.attach(&v).unwrap();
+        let await_extension = |m: &Manager| {
+            wait_for(
+                || {
+                    inspect(&v, "true");
+                    m.resolved(reader)
+                },
+                "Dark Reader not resolved",
+            );
+            let row = m.list()[0].clone();
+            assert_eq!(
+                row["enabled"], true,
+                "Dark Reader failed to enable: {}",
+                row["error"]
+            );
+            assert_eq!(row["id"], reader);
+            row
+        };
+        let row = await_extension(&manager);
+        v.load_url("https://fixture.invalid/index.html?reader")
+            .unwrap();
+        wait_for(
+            || {
+                inspect(&v,"location.search==='?reader' && document.documentElement.dataset.loaded==='yes'")=="true"
+            },
+            "Extension script on the new page",
+        );
+        let other = Manager::new(dir, router.clone());
+        other.sync(&v, false).unwrap();
+        assert_eq!(await_extension(&other)["launch"], row["launch"]);
+        let p = open(
+            reader,
+            row["launch"].as_str().expect("Dark Reader popup URL"),
+        );
+        let test=format!("document.readyState==='complete'&&chrome.runtime?.id==='{reader}'&&document.body?.childElementCount>0");
+        wait_for(
+            || inspect(&p.view, &test) == "true",
+            "Dark Reader popup not loaded",
+        );
+        let mut applied = false;
+        for _ in 0..50 {
+            applied = inspect(
+                &v,
+                "!!document.querySelector('style.darkreader,html[data-darkreader-mode]')",
+            ) == "true";
+            if applied {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        assert!(applied, "Dark Reader did not style the test site");
+        println!("Reader theme applied on local website: {applied}");
+        println!(
+            "Dark Reader {} popup loaded. chrome.tabs.query type: {}",
+            row["version"],
+            inspect(&p.view, "typeof chrome.tabs?.query")
+        );
+    }
 }

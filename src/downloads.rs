@@ -191,8 +191,11 @@ impl Downloads {
     pub fn busy(&self, id: usize) -> bool {
         self.0.borrow().jobs.iter().any(|j| j.tab == id)
     }
+    pub fn active_count(&self) -> usize {
+        self.0.borrow().jobs.len()
+    }
     pub fn running(&self) -> bool {
-        !self.0.borrow().jobs.is_empty()
+        self.active_count() != 0
     }
     pub fn update(&self, ui: &WebView, force: bool) {
         let mut state = self.0.borrow_mut();
@@ -287,17 +290,31 @@ impl Downloads {
             .take(5)
             .collect::<Vec<_>>();
         let _ = p.view.evaluate_script(&format!(
-            "draw({},{})",
+            "draw({},{},{})",
             json!(rows),
-            json!(panel::accent_color(color))
+            json!(panel::accent_color(color)),
+            !s.history.is_empty()
         ));
     }
+    // Persist first, so a failed write cannot make deleted entries reappear on restart.
+    pub fn forget(&self, id: Option<u64>) -> std::io::Result<()> {
+        let mut state = self.0.borrow_mut();
+        let next: Vec<_> = match id {
+            None => Vec::new(),
+            Some(id) => state
+                .history
+                .iter()
+                .filter(|r| r["id"] != id)
+                .cloned()
+                .collect(),
+        };
+        settings::save(&state.path, &json!(next))?;
+        state.history = next;
+        Ok(())
+    }
     pub fn command(&self, cmd: &str, id: u64, ui: &WebView) {
-        let mut s = self.0.borrow_mut();
-        if cmd == "clear" || cmd == "forget" {
-            s.history.retain(|r| cmd != "clear" && r["id"] != id);
-            let _ = settings::save(&s.path, &json!(s.history));
-        } else if cmd == "folder" {
+        let s = self.0.borrow();
+        if cmd == "folder" {
             let _ = Command::new("explorer.exe").arg("shell:Downloads").spawn();
         } else if cmd == "reveal" {
             if let Some(p) = s
@@ -379,4 +396,51 @@ fn verify_finished_download() {
     assert!(check.stable(&path, 4, 4, later(14)));
     assert!(!check.stable(&path, 3, 4, later(15)));
     assert!(!check.stable(&path, 4, -1, later(16)));
+}
+
+pub fn clear_native(
+    view: &WebView,
+    complete: impl Fn(bool) + 'static,
+) -> windows::core::Result<()> {
+    unsafe {
+        let profile = view
+            .webview()
+            .cast::<ICoreWebView2_13>()?
+            .Profile()?
+            .cast::<ICoreWebView2Profile2>()?;
+        profile.ClearBrowsingData(
+            COREWEBVIEW2_BROWSING_DATA_KINDS_DOWNLOAD_HISTORY,
+            &webview2_com::ClearBrowsingDataCompletedHandler::create(Box::new(move |result| {
+                complete(result.is_ok());
+                Ok(())
+            })),
+        )
+    }
+}
+
+#[test]
+fn clear_all_download_history() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("downloads.json");
+    let file = root.path().join("keep.txt");
+    fs::write(&file, b"keep").unwrap();
+    let rows: Vec<_> = (1..=16)
+        .map(|id| json!({"id":id,"path":file,"state":(["done","failed","cancelled"][id%3])}))
+        .collect();
+    settings::save(&path, &json!(rows)).unwrap();
+    let dl = Downloads::new(path.clone());
+    assert_eq!(dl.0.borrow().history.len(), 16);
+    dl.forget(Some(2)).unwrap();
+    assert_eq!(dl.0.borrow().history.len(), 15);
+    dl.forget(None).unwrap();
+    assert!(Downloads::new(path).0.borrow().history.is_empty());
+    assert_eq!(fs::read(file).unwrap(), b"keep");
+}
+#[test]
+fn clear_failure_preserves_history() {
+    let dir = tempfile::tempdir().unwrap();
+    let dl = Downloads::new(dir.path().join("missing").join("downloads.json"));
+    dl.0.borrow_mut().history.push(json!({"id":1}));
+    assert!(dl.forget(None).is_err());
+    assert_eq!(dl.0.borrow().history.len(), 1);
 }

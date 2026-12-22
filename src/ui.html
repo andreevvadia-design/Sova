@@ -14,7 +14,7 @@ header{height:42px;background:#18191d;gap:5px;padding-left:10px}#brand{width:32p
 .controls{margin-left:auto}.controls button{width:46px;height:42px;border-radius:0}.controls svg{width:16px;stroke-width:1.45}#quit:hover{background:#c8364c}
 nav{height:52px;padding:0 13px;gap:3px;background:var(--bar);border-bottom:1px solid #ffffff09}
 form{gap:10px;flex:1;min-width:0;background:#18191e;border:1px solid #ffffff09;border-radius:12px;padding:0 13px;height:35px;color:var(--muted);transition:border .2s,box-shadow .25s,background .2s}
-nav form{margin:0 8px}nav form svg{width:15px}input{width:100%;min-width:0;color:#eeeef4}input::placeholder{color:#8e909e}form:focus-within{background:#202127;border-color:#a79afc88;box-shadow:0 0 0 3px #ab9cff0d}
+nav form .searching{color:var(--accent)}nav form{margin:0 8px}nav form svg{width:15px}input{width:100%;min-width:0;color:#eeeef4}input::placeholder{color:#8e909e}form:focus-within{background:#202127;border-color:#a79afc88;box-shadow:0 0 0 3px #ab9cff0d}
 #shield{padding:0 10px;font-size:12px;font-variant-numeric:tabular-nums}#shield.enabled{color:#bdb3ff;background:#b2a4ff10}#shield.enabled:hover{background:#b2a4ff20}
 main{height:calc(100vh - 94px);display:grid;place-items:center}.site main,.site footer{display:none}
 article{width:min(610px,82vw);text-align:center;margin-bottom:6vh;animation:appear .52s var(--ease)}
@@ -82,7 +82,29 @@ document.querySelectorAll('[data-i]').forEach(el=>{el.innerHTML=icon(el.dataset.
 document.querySelectorAll('[data-cmd]').forEach(el=>el.onclick=()=>send(el.dataset.cmd));
 let current=-1,previous='',enabled=true,maxed=false;
 /*STORE*/
-get('bar').onfocus=e=>e.target.select();
+function searchInfo(raw){
+ if(!raw||options.searchStyle===false||!raw.startsWith('https://'))return null;
+ let url;try{url=new URL(raw)}catch{return null}
+ if(url.username||url.password||!SEARCH_ORIGINS.includes(url.origin)||!SEARCH_PATHS.includes(url.pathname))return null;
+ const mode=url.searchParams.get('udm')==='50'||url.pathname.startsWith('/ai')?'Режим ИИ':'Поиск';
+ const query=(url.searchParams.get('q')||'').replace(/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g,' ').trim();
+ return {mode,query,caption:query?mode+' · '+query:mode+' Sova'};
+}
+function showAddress(raw){
+ const bar=get('bar'),info=document.activeElement===bar?null:searchInfo(raw);
+ const marker=bar.form.querySelector('[data-i=globe]');
+ if(!!info!==marker.classList.contains('searching')){
+   marker.classList.toggle('searching',!!info);
+   marker.innerHTML=icon(info?'search':'globe');
+ }
+ bar.value=info?info.caption:raw||'';
+}
+get('bar').onfocus=e=>{
+ if(e.target.form.querySelector('.searching')&&previous)showAddress(previous);
+ e.target.select()
+};
+get('bar').onblur=e=>{if(previous&&e.target.value===previous)showAddress(previous)};
+
 get('adult').onclick=()=>{const b=get('adult'),yes=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',String(yes));b.title=yes?'18+ включено · Вернуть фильтр поиска':'Разрешить результаты 18+ в поиске'};for(let f of document.forms)f.onsubmit=e=>{e.preventDefault();let box=f.querySelector('input');if(!box.value.trim())return;send((get('adult').getAttribute('aria-pressed')==='true'?'go18 ':'go ')+box.value);box.blur();if(box.id==='query')box.value='';previous=null};
 function count(n){get('hits').textContent=enabled?n:'Выкл';get('status').textContent=enabled?'Блокировка рекламы включена':'Блокировка рекламы выключена';get('shield').title=enabled?'AdBlock · Заблокировано за сеанс — '+n:'Включить AdBlock'}
 function render(data,i,on,n,big){
@@ -100,7 +122,7 @@ document.body.classList.toggle('library',library);
 document.body.classList.toggle('site',!!url&&!library);
 if(url && options.eco) get('mascot').release3d?.();
 if(library){dlButton.classList.remove('unread');paintFiles()}
-if(id!==current||url!==previous&&document.activeElement!==get('bar'))get('bar').value=url;
+if(id!==current||url!==previous&&document.activeElement!==get('bar'))showAddress(url);
 if(id!==current||url!==previous)ac.close();if(!url&&id!==current){get('query').value='';if(!document.querySelector('dialog[open]'))get('query').focus({preventScroll:true})}
 current=id;previous=url
 }

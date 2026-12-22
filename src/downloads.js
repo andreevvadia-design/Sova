@@ -1,10 +1,18 @@
 let records=[],firstBatch=true;
 const dlButton=get('downloadsButton');
 dlButton.onclick=()=>launchAt(':',dlButton);
+function historyCleared(){
+ get('findFile').value='';
+ get('fileList').replaceChildren();
+ downloadNotice('');
+}
 function downloadNotice(msg){get('fileNotice').textContent=msg}
 function showDownloads(rows){
  if(!firstBatch&&!dlButton.classList.contains('lit')&&!document.body.classList.contains('library')&&rows.some(r=>!records.some(old=>old.id===r.id&&old.state===r.state)))dlButton.classList.add('unread');
  firstBatch=false;records=rows;
+ const canClear=rows.some(r=>!['running','paused'].includes(r.state));
+ document.querySelector('[data-transfer="clear"]').disabled=!canClear;
+ if(!canClear)dlButton.classList.remove('unread');
  const n=rows.filter(r=>r.state==='running').length;
  dlButton.title='Загрузки · Ctrl+J'+(n?' · '+n+' в процессе':'');
  dlButton.classList.toggle('busy',!!n);

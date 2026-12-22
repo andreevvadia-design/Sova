@@ -103,6 +103,8 @@ impl Panel {
         url: &str,
         count: usize,
     ) -> wry::Result<Self> {
+        let options = key.starts_with("options:");
+        let side = key.starts_with("side:");
         let volume = key == VOLUME;
         let files = key == ":";
         let ac = key == "ac";
@@ -115,6 +117,10 @@ impl Panel {
             .with_environment(env)
             .with_bounds(if volume {
                 bounds(win, anchor, 350., 178.)
+            } else if options {
+                bounds(win, anchor, 760., 650.)
+            } else if side {
+                bounds(win, anchor, 400., 760.)
             } else if ac {
                 bounds(win, anchor, count as f64, 46.)
             } else if menu {
@@ -128,7 +134,7 @@ impl Panel {
             })
             .with_ipc_handler(move |r| {
                 let s = r.body();
-                if quick || s.starts_with("size ") {
+                if quick || (!options && !side && s.starts_with("size ")) {
                     let _ = ipc.send_event(Msg::Panel(generation, s.clone()));
                 }
             })
@@ -164,8 +170,10 @@ impl Panel {
                     }
                     s == "about:blank" || s.starts_with(&prefix)
                 })
-                .with_initialization_script(include_str!("size.js"))
                 .with_url(url);
+            if !options && !side {
+                builder = builder.with_initialization_script(include_str!("size.js"));
+            }
         }
         let view = builder.build_as_child(win)?;
 

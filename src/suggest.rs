@@ -66,7 +66,7 @@ pub fn request(
                 };
                 let Some(host) = url.host_str() else { continue };
                 let host = host.trim_start_matches("www.");
-                if host == "duckduckgo.com" {
+                if matches!(host, "google.com" | "google.ru" | "duckduckgo.com") {
                     continue;
                 }
                 let value = url.origin().ascii_serialization();
