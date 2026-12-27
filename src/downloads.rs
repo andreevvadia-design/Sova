@@ -182,6 +182,7 @@ impl Downloads {
  let _=changed.send_event(Msg::Transfer);Ok(())
  })),&mut state_token);
  state.jobs.push(Job{private,tab,op,row,speed:Speed::default(),final_file:FinalFile::default()});
+ let _=proxy.send_event(Msg::DownloadStarted);
  let _=proxy.send_event(Msg::Transfer);
  Ok(())
  })),&mut token)?;

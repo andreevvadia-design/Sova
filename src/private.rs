@@ -210,4 +210,17 @@ fn check_shell(v: &WebView) {
         return !video.muted&&video.playbackRate===1.5&&video.currentTime===0&&clicks===1
     }catch(e){return String(e)}})()"#,
     );
+    run(v,&shell_html(),r#"(()=>{configure({color:0,motion:false,owl3d:false});
+        flyDownload();
+        if(document.querySelector('.file-flight'))return 'motion disabled';
+        if(!reduced.matches){
+            configure({color:0,motion:true,owl3d:false,tiles:true,statusLine:true});
+            flyDownload();
+            const file=document.querySelector('.file-flight');
+            if(!file||file.getAnimations().length!==1)return 'missing download animation';
+            file.getAnimations()[0].finish();
+            configure({color:0,motion:false,owl3d:false,tiles:true,statusLine:true});
+        }
+        return true})()"#);
+
 }

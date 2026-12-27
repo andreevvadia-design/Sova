@@ -2,6 +2,7 @@
 mod appearance;
 mod downloads;
 mod fullscreen;
+mod instance;
 mod library;
 mod memory;
 mod private;
@@ -106,6 +107,7 @@ fn address(input: &str, adult: bool) -> String {
     u.into()
 }
 enum Msg {
+    External(String),
     Routed(usize, Box<Msg>),
     NewWindow,
     Take(usize, String),
@@ -121,6 +123,7 @@ enum Msg {
     ForgetDownload(Option<u64>),
     HistoryChanged(bool),
     ClearFailed,
+    DownloadStarted,
     DownloadError,
     Sleep(usize, Instant, String),
     Ui(String),
@@ -274,13 +277,23 @@ struct Shared {
 }
 fn main() {
     let root = std::path::PathBuf::from(env::var_os("LOCALAPPDATA").unwrap()).join("Sova");
+    let events = EventLoopBuilder::<Msg>::with_user_event().build();
+    let bus = events.create_proxy();
+    let relay = bus.clone();
+    if instance::route(&root, env::args().nth(1).filter(|s| http(s)), move |s| {
+        relay.send_event(Msg::External(s)).is_ok()
+    })
+    .unwrap_or(false)
+    {
+        return;
+    }
+    let mut focused = 1;
     let shared = Shared {
         transfer: Default::default(),
         library: Rc::new(std::cell::RefCell::new(library::Library::new(root.clone()))),
         downloads: downloads::Downloads::new(root.join("downloads.json")),
     };
-    let events = EventLoopBuilder::<Msg>::with_user_event().build();
-    let bus = events.create_proxy();
+
     let mut windows = std::collections::BTreeMap::new();
     let mut last = 1;
     windows.insert(
@@ -295,6 +308,17 @@ fn main() {
     events.run(move |event, target, flow| {
         *flow = ControlFlow::Wait;
         let (dest, ev) = match event {
+            Event::UserEvent(Msg::External(url)) => {
+                let dest = if windows.contains_key(&focused) {
+                    focused
+                } else {
+                    let Some(&key) = windows.keys().next_back() else {
+                        return;
+                    };
+                    key
+                };
+                (dest, Event::UserEvent(Msg::External(url)))
+            }
             Event::UserEvent(Msg::Routed(dest, msg)) => match *msg {
                 Msg::HistoryChanged(clear_all) => {
                     for (_, _, run) in windows.values_mut() {
@@ -355,6 +379,15 @@ fn main() {
                 let Some((&dest, _)) = windows.iter().find(|(_, w)| w.0 == window_id) else {
                     return;
                 };
+                if matches!(
+                    &event,
+                    Event::WindowEvent {
+                        event: WindowEvent::Focused(true),
+                        ..
+                    }
+                ) {
+                    focused = dest;
+                }
                 (dest, event)
             }
             _ => return,
@@ -385,6 +418,8 @@ fn build_window(
     fs::create_dir_all(&ext).unwrap();
     let path = root.join("settings.json");
     let mut prefs = settings::load(&path);
+    let mut ready = false;
+    let mut waiting = Vec::new();
     let mut modal = false;
     let mut updater = update::Updater::default();
 
@@ -683,6 +718,10 @@ fn build_window(
                         let _ = proxy.send_event(Msg::Ui("downloads".into()));
                         return;
                     }
+                    Msg::DownloadStarted => {
+                        let _ = ui.evaluate_script("flyDownload()");
+                        return;
+                    }
                     Msg::DownloadError => {
                         let _=ui.evaluate_script("downloadNotice('Не удалось выбрать путь для сохранения. Проверьте папку загрузок.')");
                         let _ = proxy.send_event(Msg::Ui("downloads".into()));
@@ -951,6 +990,18 @@ fn build_window(
                         tabs.push(tab);
                         active = tabs.len() - 1;
                         navigate = Some(s);
+                    }
+                    Msg::External(url) => {
+                        if !ready {
+                            waiting.push(url);
+                            return;
+                        }
+                        if win.is_minimized() {
+                            win.set_minimized(false);
+                        }
+                        win.set_focus();
+                        let _ = proxy.send_event(Msg::Open(url));
+                        return;
                     }
                     Msg::Open(s) => {
                         seq += 1;
@@ -1547,6 +1598,10 @@ fn build_window(
                                 lib.bar(&ui);
                                 downloads.update(&ui, true);
                                 panel::update(&ui, None, &manager, &pins, &prefs["color"]);
+                                ready = true;
+                                for url in waiting.drain(..) {
+                                    let _ = proxy.send_event(Msg::External(url));
+                                }
                                 win.set_visible(true);
                                 let _ = ui.focus();
                                 if launch.clone().as_deref() == Some("--extensions") {
